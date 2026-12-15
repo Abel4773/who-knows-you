@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "sender_name": "x",
+      "content": "SECRET",
+      "timestamp_ms": 1
+    }
+  ],
+  "ads_interests": "should not appear"
+}

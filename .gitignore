@@ -1,0 +1,4 @@
+references/
+code/data/**/*.zip
+code/data/.unzipped/
+node_modules/

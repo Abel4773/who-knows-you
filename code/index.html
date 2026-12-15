@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit Avatar — Mockup</title>
+<style>
+  html,body{margin:0;background:#0c0c0e;color:#ddd;font-family:"Segoe UI",Arial,sans-serif}
+  .wrap{max-width:960px;margin:0 auto;padding:16px}
+  h1{font-size:18px;margin:0 0 4px}
+  p.sub{margin:0 0 12px;color:#999;font-size:13px}
+  canvas{width:100%;aspect-ratio:4/3;image-rendering:pixelated;display:block;background:#000;border:1px solid #333;outline:none}
+  .keys{font-size:12px;color:#888;margin-top:8px;line-height:2}
+  kbd{background:#2a2a2a;border:1px solid #444;border-radius:3px;padding:1px 5px;font-size:11px;color:#ccc}
+  .up{background:#f07018;color:#111;border:0;border-radius:4px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>How well do they know you?</h1>
+  <p class="sub">Build your avatar, then see what Spotify, Instagram, Hinge, YouTube, Netflix, X, Facebook, LinkedIn, Snapchat, Google, Uber and Apple's data says about you. Everything runs on this computer: your photo and your data never leave it.</p>
+  <canvas id="c" width="640" height="480" tabindex="0"></canvas>
+  <div class="keys"><kbd>↑</kbd><kbd>↓</kbd> select &nbsp; <kbd>Enter</kbd> open / accept &nbsp; <kbd>Esc</kbd> back &nbsp; <kbd>←</kbd><kbd>→</kbd> change &nbsp; <kbd>A</kbd><kbd>D</kbd> rotate &nbsp; <kbd>P</kbd> PS1 filter on/off &nbsp; <kbd>Tab</kbd> your data</div>
+  <div class="keys">YOUR DATA: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> pick a card &nbsp; <kbd>Y</kbd>/<kbd>N</kbd> is this you? &nbsp; <kbd>S</kbd> sources &nbsp; <kbd>F</kbd> rescan &nbsp; <kbd>Tab</kbd> back to editing</div>
+  <div class="keys"><button id="dv" class="up">Your data</button><button id="pk" class="up">Choose cards</button><span id="srcbtns"></span> Or drop your export zips into the <b>data</b> folder next to this app.</div>
+  <div class="keys">
+    <button id="up" class="up">Upload face photo</button>
+    or drop an image on the screen. A front-facing photo works best. The photo never leaves this computer.
+    <input id="file" type="file" accept="image/*" hidden>
+  </div>
+</div>
+
+<script>
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const W=640, H=480, TAU=Math.PI*2;
+
+// ================= options =================
+const SKINS=[[238,200,170],[224,176,140],[196,142,104],[150,100,68],[104,68,46]];
+const HAIRC=[['Black',[26,22,24]],['Brown',[84,54,34]],['Blonde',[196,160,96]],['Red',[140,52,30]],['Blue dye',[36,56,130]]];
+const CLOTH=[['Black',[34,32,36]],['Olive',[66,70,40]],['Denim',[56,76,120]],['Grey',[120,120,124]],['Oxblood',[100,28,32]],['Cream',[210,200,176]]];
+const EYEC=[['Brown',[74,44,26]],['Hazel',[118,88,40]],['Green',[58,108,62]],['Blue',[60,100,170]],['Grey',[118,126,134]]];
+const LIPC=[['Natural',null],['Rose',[186,84,98]],['Red',[164,22,34]],['Berry',[92,30,44]]];
+
+const O={};
+const mk=(k,v,i,sw)=>(O[k]={k,v,i,sw});
+const lipColor=i=>{ const c=LIPC[i][1]; if (c) return c; const s=SKINS[O.SKIN.i]; return [s[0]*.78+40,s[1]*.52,s[2]*.56]; };
+const CATS=[
+  {k:'HEAD', zoom:1, items:[
+    mk('FACE',['Drawn','Photo'],0),
+    {k:'UPLOAD PHOTO', action:'upload'},
+    {k:'ALIGN PHOTO', action:'align'},
+    mk('PHOTO DETAIL',['Retro','High'],0),
+    mk('EVEN LIGHT',['On','Off'],0),
+    mk('FACE SHAPE',['Oval','Round','Angular','Long','Fitted'],0),
+    mk('NOSE',['Straight','Small','Wide'],0),
+    mk('SKIN',['Tone 1','Tone 2','Tone 3','Tone 4','Tone 5'],1,i=>SKINS[i]),
+    mk('MARKS',['None','Freckles','Mole','Blush','Stubble'],0)]},
+  {k:'EYES & BROWS', zoom:1, items:[
+    mk('EYES',['Almond','Round','Hooded','Upturned'],0),
+    mk('EYE COLOR',EYEC.map(c=>c[0]),0,i=>EYEC[i][1]),
+    mk('BROWS',['Straight','Arched','Thick','Thin'],1)]},
+  {k:'MOUTH', zoom:1, items:[
+    mk('LIPS',['Neutral','Full','Thin'],0),
+    mk('LIP COLOR',LIPC.map(c=>c[0]),2,lipColor)]},
+  {k:'HAIR', zoom:1, items:[
+    mk('HAIR',['Bob','Crop','Long','Buzz','Ponytail','Bun','Afro'],0),
+    mk('FRINGE',['Full','Short','None'],0),
+    mk('TEXTURE',['Straight','Wavy','Curly','Coily'],0),
+    mk('HAIR COLOR',HAIRC.map(c=>c[0]),0,i=>HAIRC[i][1])]},
+  {k:'TORSO', zoom:0, items:[
+    mk('TOP',['Tee','Long sleeve','Tank'],0),
+    mk('TOP COLOR',CLOTH.map(c=>c[0]),0,i=>CLOTH[i][1])]},
+  {k:'LEGS', zoom:0, items:[
+    mk('BOTTOM',['Shorts','Jeans','Cargo'],0),
+    mk('BOTTOM COLOR',CLOTH.map(c=>c[0]),1,i=>CLOTH[i][1])]},
+  {k:'FEET', zoom:0, items:[mk('SHOES',['Boots','Sneakers'],0)]},
+  {k:'EXTRAS', zoom:0, items:[mk('EXTRA',['Gloves','None','Glasses','Beanie'],0)]},
+  {k:'BACKGROUND', zoom:0, items:[mk('SCENE',['Room','Sky','Beach'],0)]},
+  {k:'DONE'},   // -> YOUR DATA
+];
+const opt=k=>O[k].v[O[k].i];
+
+// ================= textures (all generated in code) =================
+const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
+const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
+const rgb=(c,f=1)=>`rgb(${c.map(v=>clamp(v*f)).join(',')})`;
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function tex(w,h,draw){ const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d'); draw(g,w,h); return {w,h,mw:w-1,mh:h-1,d:g.getImageData(0,0,w,h).data}; }
+function speckle(g,w,h,amt,seed){ const r=seeded(seed); for (let i=0;i<w*h;i++){ const v=r(); g.fillStyle=v<.5?`rgba(0,0,0,${amt*r()})`:`rgba(255,255,255,${amt*r()*.6})`; g.fillRect(i%w,(i/w)|0,1,1); } }
+const flat=(c,amt=.08,seed=5)=>tex(16,16,(g,w,h)=>{ g.fillStyle=rgb(c); g.fillRect(0,0,w,h); speckle(g,w,h,amt,seed); });
+
+// --- face: 256x128, wrapped once around the head; the front of the face is centred at u=0.75 (x=192)
+const FX=192, ROW={brow:45, eye:61, nose:84, lip:102};
+const EYE_SHAPES={
+  Almond:  {h:[1,3,4,5,5,5,5,5,4,3,2,1], tilt:0},
+  Round:   {h:[2,4,5,6,6,6,6,6,5,4,2],   tilt:0},
+  Hooded:  {h:[1,2,3,3,4,4,4,4,3,3,2,1], tilt:0, hood:true},
+  Upturned:{h:[1,2,3,3,4,4,4,4,4,3,2,1], tilt:-3},
+};
+function faceTex(closed){
+  const skin=SKINS[O.SKIN.i], hair=HAIRC[O['HAIR COLOR'].i][1], eyeC=EYEC[O['EYE COLOR'].i][1], lipC=lipColor(O['LIP COLOR'].i);
+  return tex(256,128,(g,w,h)=>{
+    const P=(x,y,c,f=1)=>{ g.fillStyle=rgb(c,f); g.fillRect(x,y,1,1); };
+    const A=(x,y,ww,hh,c)=>{ g.fillStyle=c; g.fillRect(x,y,ww,hh); };
+    g.fillStyle=rgb(skin); g.fillRect(0,0,w,h); speckle(g,w,h,.05,3);
+
+    // soft contouring: jaw, under-cheekbones, temples, sides of the nose bridge
+    const jaw=g.createLinearGradient(0,100,0,128); jaw.addColorStop(0,'rgba(0,0,0,0)'); jaw.addColorStop(1,'rgba(70,25,10,.28)'); A(0,100,w,28,jaw);
+    for (const s of [-1,1]){
+      const cg=g.createRadialGradient(FX+s*34,90,2,FX+s*34,90,16); cg.addColorStop(0,'rgba(80,30,15,.16)'); cg.addColorStop(1,'rgba(80,30,15,0)'); A(FX+s*34-16,74,32,32,cg);
+      const sk=g.createRadialGradient(FX+s*17,ROW.eye-1,2,FX+s*17,ROW.eye-1,11); sk.addColorStop(0,'rgba(70,30,20,.2)'); sk.addColorStop(1,'rgba(70,30,20,0)'); A(FX+s*17-12,ROW.eye-12,24,22,sk);
+    }
+    // ears (painted shade where the ear geometry sits)
+    for (const ex of [128,0,255]) A(ex-2,ROW.eye-6,5,20,rgb(skin,.82));
+
+    // marks that sit under the features
+    const mark=opt('MARKS'), r=seeded(77);
+    if (mark==='Stubble') for (let y=88;y<128;y++) for (let x=FX-42;x<=FX+42;x++){
+      if (Math.abs(x-FX)<12 && y>97 && y<109) continue;
+      if (r()<.42) P(x,y,mix(skin,hair,.55));
+    }
+    if (mark==='Blush') for (const s of [-1,1]){ const bg=g.createRadialGradient(FX+s*24,80,1,FX+s*24,80,10); bg.addColorStop(0,'rgba(220,70,80,.35)'); bg.addColorStop(1,'rgba(220,70,80,0)'); A(FX+s*24-11,69,22,22,bg); }
+
+    // brows
+    const browC=mix(hair,[0,0,0],hair[0]>150?.45:.15), bs=opt('BROWS');
+    for (const dir of [-1,1]){
+      const bx=FX+dir*17;
+      for (let i=0;i<15;i++){
+        const t=i/14, x=bx+dir*(i-6);
+        let yo=0, th=2;
+        if (bs==='Straight'){ yo=t>.8?1:0; th=i<12?2:1; }
+        if (bs==='Arched'){ yo=-Math.round(2.4*Math.sin(Math.PI*Math.min(1,t*1.25))); th=i<11?2:1; }
+        if (bs==='Thick'){ yo=-Math.round(1.2*Math.sin(Math.PI*t)); th=i<12?3:2; if (i<2) th=4; }
+        if (bs==='Thin'){ yo=-Math.round(2*Math.sin(Math.PI*Math.min(1,t*1.2))); th=1; }
+        for (let k=0;k<th;k++) P(x,ROW.brow+yo+k,browC,(i+k)%3===0?1.25:1);
+      }
+    }
+
+    // eyes
+    const es=EYE_SHAPES[opt('EYES')];
+    for (const dir of [-1,1]){
+      const ecx=FX+dir*17, n=es.h.length, mid=Math.floor(n/2);
+      for (let i=0;i<n;i++){
+        const x=ecx+dir*(i-mid), off=Math.round(es.tilt*Math.max(0,(i-mid))/(n-1-mid)), hh=es.h[i];
+        const top=ROW.eye-Math.floor(hh/2)+off;
+        if (closed){ P(x,ROW.eye+off,[40,24,20]); P(x,ROW.eye+off-1,skin,.84); continue; }
+        for (let k=0;k<hh;k++){
+          const y=top+k, di=Math.abs(i-mid+ (dir>0?0:0)), dy=Math.abs(y-ROW.eye);
+          let c=[236,230,222];
+          if (di<=2 && dy<=2){ c = (di===2||dy===2) ? mix(eyeC,[0,0,0],.35) : eyeC; if (di<=0 && dy<=1) c=[10,6,6]; }
+          if (k===0) c=mix(c,[0,0,0],.25);               // lid shadow on the eyeball
+          P(x,y,c);
+        }
+        P(x,top-1,[22,14,12]);                            // upper lash line
+        if (i>=n-3){ P(x,top-2,[22,14,12]); }
+        if (es.hood) P(x,top-2,skin,.78), P(x,top-3,skin,.88);
+        P(x,top+hh,skin,.84);                             // lower lid
+      }
+      if (!closed){
+        P(ecx+dir*(n-mid),ROW.eye-Math.floor(es.h[n-1]/2)+es.tilt-2,[22,14,12]);  // outer flick
+        P(ecx-dir*1,ROW.eye-1,[255,255,255]);             // catch-light
+      }
+    }
+
+    // nose
+    const ns=opt('NOSE'), nw=ns==='Small'?4:ns==='Wide'?8:6;
+    for (let y=ROW.eye+2;y<ROW.nose-3;y++){ P(FX+2,y,skin,.9); P(FX-1,y,skin,1.05); }
+    A(FX-1,ROW.nose-4,2,2,rgb(skin,1.08));
+    for (let x=-nw/2;x<nw/2;x++) P(FX+x,ROW.nose,skin,.8);
+    P(FX-nw/2+1,ROW.nose,skin,.55); P(FX+nw/2-2,ROW.nose,skin,.55);
+    for (let x=-nw/2-1;x<nw/2+1;x++) P(FX+x,ROW.nose+1,skin,.9);
+
+    // philtrum
+    for (let y=ROW.nose+4;y<ROW.lip-3;y++){ P(FX-2,y,skin,.95); P(FX+1,y,skin,.95); }
+
+    // lips
+    const L={Neutral:{w:16,up:2,lo:3},Full:{w:18,up:3,lo:4},Thin:{w:14,up:1,lo:2}}[opt('LIPS')];
+    const hw=L.w/2;
+    for (let j=-hw;j<hw;j++){
+      const edge=Math.abs(j+.5)>hw-3, ups=Math.max(1,L.up-(edge?1:0)), los=Math.max(1,L.lo-(Math.abs(j+.5)>hw-4?1:0)-(Math.abs(j+.5)>hw-2?1:0));
+      for (let k=1;k<=ups;k++){ if (k===ups && Math.abs(j+.5)<1 && L.up>1) continue; P(FX+j,ROW.lip-k,lipC,.78); }
+      P(FX+j,ROW.lip,lipC,.42);
+      for (let k=1;k<=los;k++) P(FX+j,ROW.lip+k,lipC,k===1&&Math.abs(j+.5)<4?1.18:1);
+    }
+    P(FX-hw-1,ROW.lip,skin,.7); P(FX+hw,ROW.lip,skin,.7);
+    for (let j=-4;j<4;j++) P(FX+j,ROW.lip+L.lo+1,skin,.88);
+    for (let j=-3;j<3;j++) P(FX+j,ROW.lip+L.lo+8,skin,.92);   // chin dimple shade
+
+    // marks that sit on top
+    if (mark==='Freckles') for (let i=0;i<46;i++){ const x=FX+Math.round((r()-.5)*58), y=72+Math.round(r()*16); if (Math.abs(x-FX)>2||y>78) P(x,y,skin,.74); }
+    if (mark==='Mole') { P(FX+11,ROW.lip-5,[58,34,28]); P(FX+12,ROW.lip-5,mix(skin,[58,34,28],.5)); }
+  });
+}
+
+// --- photo face ---------------------------------------------------------------
+// The user's photo is lined up against a guide box. Each texel of the face map is
+// traced back to a point in that box (undoing the wrap around the head), then to a
+// pixel of the photo. It blends out to the average skin tone at the edges.
+let PHOTO=null;                                   // {c,d,w,h,cx,cy,s,rot}
+// The guide box covers head-space x in [-HW,HW] and canonical y from YTOP (forehead) down to YBOT (under the chin).
+const HW=1.1, YTOP=17.05, YBOT=14.25;
+const PBOX={x:66,y:84,w:198,h:266}, G={x:100,w:130}; G.h=Math.round(G.w*(YTOP-YBOT)/(2*HW)); G.y=Math.round(PBOX.y+PBOX.h/2-G.h/2);
+const toGuide=(x,yc)=>[.5+x/(2*HW),(YTOP-yc)/(YTOP-YBOT)];
+const EX=0.43;                                    // eye centres sit at x = ±EX head units
+function samplePhoto(nx,ny){
+  const P=PHOTO, dx=G.x+nx*G.w-P.cx, dy=G.y+ny*G.h-P.cy, c=Math.cos(P.rot), s=Math.sin(P.rot);
+  const ix=Math.floor((dx*c+dy*s)/P.s+P.w/2), iy=Math.floor((-dx*s+dy*c)/P.s+P.h/2);
+  if (ix<0||iy<0||ix>=P.w||iy>=P.h) return null;
+  const i=(iy*P.w+ix)*4; return [P.d[i],P.d[i+1],P.d[i+2]];
+}
+function photoSkin(){
+  let r=0,g=0,b=0,n=0;
+  for (const [cx,cy] of [[.3,.6],[.7,.6],[.5,.22],[.36,.72],[.64,.72]])
+    for (let i=-2;i<=2;i++) for (let j=-2;j<=2;j++){ const c=samplePhoto(cx+i*.01,cy+j*.01); if (c){ r+=c[0]; g+=c[1]; b+=c[2]; n++; } }
+  return n ? [r/n,g/n,b/n] : [224,176,140];
+}
+// head radius / depth offset at a canonical height, for the current face shape
+function headAt(yc){
+  const Hs=HEADS[shapeKey()];
+  if (yc<=Hs[0][0]) return Hs[0];
+  for (let i=0;i<Hs.length-1;i++){ const a=Hs[i], b=Hs[i+1]; if (yc<=b[0]){ const t=(yc-a[0])/(b[0]-a[0]); return a.map((v,k)=>v+(b[k]-v)*t); } }
+  return Hs[Hs.length-1];
+}
+// where the eyes, nose and mouth of the 3D head land in the guide box
+// (photo projection is planar: the eyes always sit at x = ±EX at eye height)
+function guide(){
+  const s=shapeKey();
+  return {eyeL:toGuide(-EX,15.92), eyeR:toGuide(EX,15.92), nose:toGuide(0,yAct(s,15.42))[1], mouth:toGuide(0,yAct(s,14.92))[1], chin:toGuide(0,yAct(s,14.3))[1]};
+}
+// side-light correction: compare brightness across the face and lift the darker side
+function lightProfile(){
+  const N=48, L=new Float32Array(N);
+  for (let i=0;i<N;i++){ let s=0,n=0; const nx=.14+.72*i/(N-1);
+    for (let j=0;j<12;j++){ const c=samplePhoto(nx,.3+.45*j/11); if (c){ s+=.3*c[0]+.59*c[1]+.11*c[2]; n++; } } L[i]=n?s/n:0; }
+  const S=Array.from(L,(_,i)=>{ let s=0,n=0; for (let k=-5;k<=5;k++){ const j=i+k; if (j>=0&&j<N&&L[j]>0){ s+=L[j]; n++; } } return n?s/n:0; });
+  const mid=(S[N/2-2]+S[N/2-1]+S[N/2]+S[N/2+1])/4||1;
+  return nx=>{ const i=Math.max(0,Math.min(N-1,Math.round((nx-.14)/.72*(N-1)))), l=S[i]||mid; return Math.max(.65,Math.min(1.6,1+(mid/l-1)*.8)); };
+}
+const ss=(t0,t1,x)=>{ const t=Math.max(0,Math.min(1,(x-t0)/(t1-t0))); return t*t*(3-2*t); };
+
+// Every texel of the face map is a point on the 3D head. Project that point straight
+// back onto the photo (like a slide projector in front of the face), so the photo
+// follows the real head shape: narrow chin, round cheeks, the chosen face shape.
+function photoFaceTex(){
+  // while lining up, use the fast low-res preview; full detail is built when you press Enter
+  const hi=opt('PHOTO DETAIL')==='High' && !aligning, w=hi?512:256, h=hi?256:128, skin=SKINS[O.SKIN.i];
+  const even=opt('EVEN LIGHT')==='On'?lightProfile():()=>1, shp=shapeKey();
+  // written straight into a pixel array (no canvas round-trip) so live alignment stays fast
+  const d=new Uint8ClampedArray(w*h*4);
+  {
+    for (let y=0;y<h;y++){
+      const yc=14.3+(1-(y+.5)/h)*3.08, hr=headAt(yc), rx=hr[1], rz=hr[2];
+      const vfade=ss(14.2,14.42,yc);                       // fade out under the chin
+      for (let x=0;x<w;x++){
+        const a=(x+.5)/w*TAU, ca=Math.cos(a), sa=Math.sin(a), i=(y*w+x)*4;
+        d[i]=skin[0]; d[i+1]=skin[1]; d[i+2]=skin[2]; d[i+3]=255;
+        if (sa>0.3) continue;                              // back of the head stays plain skin
+        const nxr=ca/rx, nzr=sa/rz, face=-nzr/Math.hypot(nxr,nzr);   // 1 = facing the camera
+        const px=ca*rx, ya=yAct(shp,yc), [gx,gy]=toGuide(px,ya);
+        const aPhoto=ss(.28,.6,face)*vfade;
+        let col=null;
+        if (aPhoto>0){ const c=samplePhoto(gx,gy); if (c){ const f=even(gx); col=[c[0]*f,c[1]*f,c[2]*f]; } }
+        // past the edge of the face, carry on the colour from just inside the cheek, fading to skin
+        let side=null, sideW=0;
+        if (aPhoto<1){
+          const [ex]=toGuide(Math.sign(px||1)*rx*.8,ya), c=samplePhoto(ex,gy);
+          if (c){ const f=even(ex); side=[c[0]*f,c[1]*f,c[2]*f]; sideW=ss(-.25,.45,face)*.85*vfade; }
+        }
+        for (let k=0;k<3;k++){
+          let v=skin[k];
+          if (side) v+= (side[k]-v)*sideW;
+          if (col) v+= (col[k]-v)*aPhoto;
+          d[i+k]=v;
+        }
+      }
+    }
+  }
+  return {w,h,mw:w-1,mh:h-1,d};
+}
+// during alignment only the face and skin change, so skip rebuilding everything else
+function refreshPhotoFace(){
+  SKINS[5]=photoSkin(); O.SKIN.i=5;
+  TEX.skin=flat(SKINS[5],.06,3); FACE_OPEN=FACE_SHUT=TEX.face=photoFaceTex();
+}
+const usingPhoto=()=>O.FACE.i===1 && PHOTO;
+
+const AFRO={w:1,low:14.3};   // afro width and lowest point, measured from the photo
+const hairTex=(c,type='Straight',buzz=false)=>tex(32,32,(g,w,h)=>{ g.fillStyle=rgb(c); g.fillRect(0,0,w,h); const r=seeded(11);
+  const dot=(x,y,col)=>{ g.fillStyle=col; g.fillRect(((x%w)+w)%w|0,((y%h)+h)%h|0,1,1); };
+  if (buzz){ for (let i=0;i<260;i++) dot(r()*w,r()*h,r()<.5?rgb(c,.5):rgb(c,1.35)); speckle(g,w,h,.08,4); return; }
+  if (type==='Straight'){ for (let i=0;i<70;i++){ g.fillStyle=r()<.55?rgb(c,.55):rgb(c,1.5); g.fillRect((r()*w)|0,0,1,h); } }
+  else if (type==='Wavy'){ for (let i=0;i<34;i++){ const x0=r()*w, ph=r()*6, col=r()<.55?rgb(c,.55):rgb(c,1.5);
+      for (let y=0;y<h;y++) dot(x0+Math.sin(y/h*TAU*2+ph)*2.2,y,col); } }
+  else { // curls: many small rings, softer contrast so a big afro reads as texture, not camouflage
+    const coily=type==='Coily', n=coily?110:70, rad=coily?1.2:1.8;
+    for (let i=0;i<n;i++){ const cx=r()*w, cy=r()*h, col=r()<.5?rgb(c,.7):rgb(c,1.28), ph=r()*TAU;
+      for (let t=0;t<TAU*.8;t+=.45) dot(cx+Math.cos(t+ph)*rad,cy+Math.sin(t+ph)*rad,col); } }
+  speckle(g,w,h,.05,4); });
+// Clothes are painted the way late-90s games did it: shading, creases and seams baked into the texture.
+// On a lofted part u runs around the body (front centre u=.75 -> x=.75w, back u=.25, sides u=0/.5), v bottom (row h-1) to top (row 0).
+const fold=(g,c,pts,w=1)=>{ for (const [d,f] of [[1,1.2],[0,.6]]){ g.lineWidth=w; g.strokeStyle=rgb(c,f); g.beginPath();
+  pts.forEach(([x,y],i)=>i?g.lineTo(x+d,y+d):g.moveTo(x+d,y+d)); g.stroke(); } };
+const sideShade=(g,w,h,amt)=>{ for (let x=0;x<w;x++){ g.fillStyle=`rgba(0,0,0,${(1-Math.abs(Math.sin(TAU*x/w)))*amt})`; g.fillRect(x,0,1,h); } };
+const blotch=(g,w,h,n,seed,dark,light,size=6)=>{ const r=seeded(seed);
+  for (let i=0;i<n;i++){ g.fillStyle=r()<.55?`rgba(0,0,0,${dark*(.5+r()*.5)})`:`rgba(255,255,255,${light*(.5+r()*.5)})`;
+    g.beginPath(); g.ellipse(r()*w,r()*h,size*(.5+r()),size*(.3+r()*.6),r()*3,0,TAU); g.fill(); } };
+const topTex=(c,kind)=>tex(64,64,(g,w,h)=>{ const r=seeded(61);
+  g.fillStyle=rgb(c); g.fillRect(0,0,w,h); blotch(g,w,h,46,63,.09,.06,6); speckle(g,w,h,.06,62);
+  // creases pulled from the armpits across the chest and back, wrinkles bunched above the hem
+  for (const x0 of [3,29,35,61]){ const d=(x0%32)<16?1:-1; fold(g,c,[[x0,12],[x0+d*5,19],[x0+d*8,27]]); }
+  for (const cx of [16,48]) for (let i=0;i<4;i++){ const y=44+i*4+r()*2, x=cx-10+r()*8; fold(g,c,[[x,y],[x+6,y-1.5],[x+12,y+.5]]); }
+  sideShade(g,w,h,.32);
+  g.fillStyle=rgb(c,.62); g.fillRect(0,h-4,w,4); g.fillStyle=rgb(c,1.15); g.fillRect(0,h-4,w,1);          // hem band
+  if (kind==='Long sleeve'){                                                                              // zip-up jacket
+    g.fillStyle=rgb(c,1.3); g.fillRect(0,0,w,5); g.fillStyle=rgb(c,.5); g.fillRect(0,5,w,1);             // collar
+    g.fillStyle=rgb(c,.45); g.fillRect(47,5,2,h); g.fillStyle=rgb(c,1.5); for (let y=6;y<h-4;y+=3) g.fillRect(48,y,1,1);  // zip
+    g.strokeStyle=rgb(c,.5); for (const px of [37,52]) g.strokeRect(px+.5,40.5,9,7);                     // flap pockets
+    g.fillStyle=rgb(c,1.2); for (const px of [37,52]) g.fillRect(px+1,41,8,1);
+  } else {
+    g.fillStyle=rgb(c,.7); g.fillRect(0,0,w,3); g.fillStyle=rgb(c,1.15); g.fillRect(0,3,w,1);           // ribbed neckline
+  }
+});
+const sleeveTex=(c,kind)=>tex(32,32,(g,w,h)=>{ const r=seeded(71);
+  g.fillStyle=rgb(c); g.fillRect(0,0,w,h); blotch(g,w,h,14,72,.09,.06,4); speckle(g,w,h,.06,73);
+  for (let i=0;i<4;i++){ const y=14+i*2.5, x=12+r()*6; fold(g,c,[[x,y],[x+6,y+1],[x+11,y]]); }           // elbow creases
+  sideShade(g,w,h,.3);
+  if (kind==='Long sleeve'){ g.fillStyle=rgb(c,.6); g.fillRect(0,h-3,w,3); g.fillStyle=rgb(c,1.2); g.fillRect(0,h-3,w,1); }  // cuff
+  else { g.fillStyle=rgb(c,.6); g.fillRect(0,9,w,3); }                                                   // tee sleeve hem
+});
+const pantsTex=(c,kind)=>tex(64,64,(g,w,h)=>{ const r=seeded(81), jeans=kind==='Jeans';
+  g.fillStyle=rgb(c); g.fillRect(0,0,w,h);
+  if (jeans){ for (let y=0;y<h;y++) for (let x=0;x<w;x++) if ((x+y)%3===0){ g.fillStyle=rgb(c,1.18); g.fillRect(x,y,1,1); }
+    for (const [x,y,rx,ry] of [[48,16,7,10],[16,16,7,10],[48,34,5,4]]){ const gr=g.createRadialGradient(x,y,0,x,y,rx); gr.addColorStop(0,'rgba(255,255,255,.22)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(x-rx,y-ry,rx*2,ry*2); } }
+  blotch(g,w,h,kind==='Cargo'?70:40,82,kind==='Cargo'?.16:.09,kind==='Cargo'?.08:.05,kind==='Cargo'?7:5);  // cargo: mottled
+  speckle(g,w,h,.06,83);
+  for (const cx of [16,48]) for (let i=0;i<4;i++){ const y=30+i*2.5, x=cx-9+r()*5; fold(g,c,[[x,y],[x+6,y+1.5],[x+12,y-.5]]); }   // knee
+  for (let i=0;i<6;i++){ const y=50+i*2.2; fold(g,c,[[0,y],[10,y+1],[22,y-1],[34,y+1],[46,y-1],[58,y+1],[64,y]]); }               // bunched hem
+  for (let i=0;i<3;i++){ fold(g,c,[[44+i*2,2],[46+i*3,10]]); fold(g,c,[[12+i*2,2],[14+i*3,10]]); }                                  // hip pull
+  sideShade(g,w,h,.3);
+  g.fillStyle=jeans?'rgba(200,140,70,.8)':rgb(c,.55); for (let y=0;y<h;y+=jeans?2:1) { g.fillRect(0,y,1,1); g.fillRect(31,y,1,1); }  // seams
+  if (kind==='Shorts'){ g.fillStyle=rgb(c,.6); g.fillRect(0,25,w,3); }
+  else { g.fillStyle=rgb(c,.6); g.fillRect(0,h-2,w,2); }
+});
+const fistTex=c=>tex(32,32,(g,w,h)=>{ g.fillStyle=rgb(c); g.fillRect(0,0,w,h); speckle(g,w,h,.06,91);
+  for (let x=19;x<=29;x+=3){ g.fillStyle=rgb(c,.68); g.fillRect(x,0,1,h); }                              // fingers across the front
+  g.fillStyle=rgb(c,1.12); for (let x=20;x<=29;x+=3) g.fillRect(x,0,1,h);
+  sideShade(g,w,h,.18); });
+// sky: gradient top to horizon with soft clouds (drawn three times across so the wrap has no seam)
+const skyTex=(top,bottom,n,seed)=>tex(128,64,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,rgb(top)); gr.addColorStop(.85,rgb(bottom)); gr.addColorStop(1,rgb(bottom,1.04));
+  g.fillStyle=gr; g.fillRect(0,0,w,h); const r=seeded(seed);
+  for (let i=0;i<n;i++){ const x=r()*w, y=12+r()*36, s=3+r()*8, parts=[...Array(6)].map(()=>[(r()-.5)*s*2.4,(r()-.5)*s*.5,s*(.6+r()*.6),s*(.3+r()*.25),.3+r()*.4]);
+    for (const dx of [-w,0,w]) for (const [ox,oy,rx,ry,a] of parts){ g.fillStyle=`rgba(255,255,255,${a})`; g.beginPath(); g.ellipse(x+dx+ox,y+oy,rx,ry,0,0,TAU); g.fill(); } } });
+const knitTex=c=>tex(16,16,(g,w,h)=>{ g.fillStyle=rgb(c); g.fillRect(0,0,w,h); for (let x=0;x<w;x+=2){ g.fillStyle=rgb(c,.75); g.fillRect(x,0,1,h); } speckle(g,w,h,.08,8); });
+
+const STATIC={
+  belt: tex(32,8,(g)=>{ g.fillStyle='#2a1f18'; g.fillRect(0,0,32,8); g.fillStyle='#b8b4a8'; g.fillRect(22,1,5,6); g.fillStyle='#2a1f18'; g.fillRect(23,3,3,2); }),
+  // sneaker upper: dark panels, a white stripe, stitching and lace holes
+  shoe: tex(32,32,(g)=>{ g.fillStyle='#262a44'; g.fillRect(0,0,32,32); speckle(g,32,32,.1,2);
+    g.fillStyle='#dcdad4'; g.beginPath(); g.moveTo(0,22); g.lineTo(32,10); g.lineTo(32,16); g.lineTo(0,28); g.fill();
+    g.fillStyle='#4a5070'; for (let x=1;x<32;x+=3){ g.fillRect(x,2,1,1); g.fillRect(x,29,1,1); }
+    g.fillStyle='#0e0f18'; for (let y=6;y<20;y+=4){ g.fillRect(12,y,2,2); g.fillRect(18,y,2,2); } }),
+  sole: tex(32,16,(g)=>{ g.fillStyle='#e6e4de'; g.fillRect(0,0,32,16); speckle(g,32,16,.06,3); g.fillStyle='#a4a29c'; g.fillRect(0,11,32,5);
+    g.fillStyle='#3a3c50'; g.fillRect(0,0,32,2); g.fillStyle='#c8c6c0'; for (let x=0;x<32;x+=4) g.fillRect(x,6,2,1); }),
+  boot: flat([30,27,27],.12,7), glove: flat([22,20,22],.1,12), lens: flat([18,18,24],0), shadow: flat([5,4,4],0),
+  wood: tex(64,64,(g)=>{ const r=seeded(21); for (let p=0;p<4;p++){ const b=[92+r()*30,60+r()*18,36+r()*10]; g.fillStyle=rgb(b); g.fillRect(p*16,0,16,64);
+      for (let i=0;i<14;i++){ g.fillStyle=rgb(b,r()<.5?.75:1.15); g.fillRect(p*16+((r()*16)|0),0,1,64); } g.fillStyle='#1c120a'; g.fillRect(p*16,0,1,64); g.fillRect(p*16,(r()*64)|0,16,1); }
+    speckle(g,64,64,.1,22); }),
+  wall: tex(64,64,(g)=>{ g.fillStyle='#6e5a44'; g.fillRect(0,0,64,64); speckle(g,64,64,.15,31); g.fillStyle='rgba(30,20,12,.55)';
+    for (let y=0;y<64;y+=8){ g.fillRect(0,y,64,1); for (let x=(y/8)%2*8;x<64;x+=16) g.fillRect(x,y,1,8); } }),
+  beam: tex(16,64,(g)=>{ g.fillStyle='#4a3220'; g.fillRect(0,0,16,64); speckle(g,16,64,.18,41); g.fillStyle='rgba(0,0,0,.3)'; g.fillRect(0,0,16,2); }),
+  crate: tex(32,32,(g)=>{ g.fillStyle='#7a5a38'; g.fillRect(0,0,32,32); speckle(g,32,32,.15,51); g.fillStyle='#9a8058'; g.fillRect(13,0,6,32); g.strokeStyle='#4a321c'; g.strokeRect(.5,.5,31,31); }),
+  window: tex(16,16,(g)=>{ g.fillStyle='#dfe6ea'; g.fillRect(0,0,16,16); g.fillStyle='#9aa4aa'; g.fillRect(7,0,2,16); g.fillRect(0,7,16,2); g.strokeStyle='#2a1c12'; g.strokeRect(.5,.5,15,15); }),
+  // ---- sky and beach scenes
+  skyhigh: skyTex([28,52,140],[250,196,170],10,101), skyday: skyTex([40,110,210],[196,228,246],16,102),
+  cfloor: tex(64,64,(g,w,h)=>{ g.fillStyle='#e8e4f2'; g.fillRect(0,0,w,h); blotch(g,w,h,60,103,.07,.35,7); speckle(g,w,h,.04,104); }),
+  cloud: tex(32,32,(g,w,h)=>{ g.fillStyle='#f4f2fa'; g.fillRect(0,0,w,h); blotch(g,w,h,24,105,.06,.3,4); }),
+  sand: tex(64,64,(g,w,h)=>{ g.fillStyle='#e2c68e'; g.fillRect(0,0,w,h); blotch(g,w,h,40,106,.06,.08,6); speckle(g,w,h,.14,107);
+    g.strokeStyle='rgba(150,110,60,.25)'; for (let y=4;y<h;y+=9){ g.beginPath(); for (let x=0;x<=w;x+=4) g.lineTo(x,y+Math.sin(x/6+y)*1.5); g.stroke(); } }),
+  shore: tex(32,16,(g,w,h)=>{ g.fillStyle='#b8a070'; g.fillRect(0,0,w,h); speckle(g,w,h,.1,108);
+    g.fillStyle='#f6faf8'; for (let x=0;x<w;x++){ const y=3+Math.round(Math.sin(x/3)*1.5+Math.sin(x/1.3)); g.fillRect(x,0,1,y); }
+    g.fillStyle='rgba(60,170,190,.75)'; g.fillRect(0,0,w,2); }),
+  water: tex(64,64,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#1a6ea8'); gr.addColorStop(1,'#2bb3c4'); g.fillStyle=gr; g.fillRect(0,0,w,h);
+    const r=seeded(109); for (let i=0;i<70;i++){ const x=r()*w, y=r()*h, l=3+r()*7; g.fillStyle=`rgba(255,255,255,${.15+r()*.3})`; g.fillRect(x,y,l,1); } }),
+  bark: tex(16,32,(g,w,h)=>{ g.fillStyle='#8a6a48'; g.fillRect(0,0,w,h); speckle(g,w,h,.15,110); g.fillStyle='#5a4028'; for (let y=0;y<h;y+=5) g.fillRect(0,y,w,2); }),
+  leaf: tex(16,16,(g,w,h)=>{ g.fillStyle='#3e8a2e'; g.fillRect(0,0,w,h); g.fillStyle='#2a6420'; for (let x=1;x<w;x+=2) g.fillRect(x,0,1,h);
+    g.fillStyle='#9ac860'; g.fillRect(7,0,2,h); speckle(g,w,h,.1,111); }),
+  coconut: flat([92,62,34],.15,112), rock: tex(16,16,(g,w,h)=>{ g.fillStyle='#8a8478'; g.fillRect(0,0,w,h); blotch(g,w,h,12,113,.2,.1,3); speckle(g,w,h,.15,114); }),
+  jungle: tex(32,32,(g,w,h)=>{ g.fillStyle='#2e6a30'; g.fillRect(0,0,w,h); blotch(g,w,h,40,115,.25,.12,4); }),
+};
+let TEX={}, FACE_OPEN=null, FACE_SHUT=null;
+function buildTextures(){
+  const skin=SKINS[O.SKIN.i], hair=HAIRC[O['HAIR COLOR'].i][1], tc=CLOTH[O['TOP COLOR'].i][1], bc=CLOTH[O['BOTTOM COLOR'].i][1];
+  if (usingPhoto()){ FACE_OPEN=FACE_SHUT=photoFaceTex(); }
+  else { FACE_OPEN=faceTex(false); FACE_SHUT=faceTex(true); }
+  TEX={...STATIC, skin:flat(skin,.06,3), face:FACE_OPEN, hair:hairTex(hair,opt('TEXTURE'),opt('HAIR')==='Buzz'), tie:flat([24,20,22],.1,5),
+       top:topTex(tc,opt('TOP')), sleeve:sleeveTex(tc,opt('TOP')), bot:pantsTex(bc,opt('BOTTOM')), fist:fistTex(skin), beanie:knitTex(CLOTH[4][1])};
+}
+
+// ================= mesh building =================
+const R=(x,y,z,rx,rz,m,v)=>({c:[x,y,z],rx,rz,m,v});
+function quad(o,a,b,c,d,m){ o.push({p:[a,b,c],m},{p:[a,c,d],m}); }
+function loft(o,rings,n,m0,a0=0,a1=TAU){
+  const V=rings.map((r,ri)=>{
+    const pr=rings[Math.max(0,ri-1)], nr=rings[Math.min(rings.length-1,ri+1)];
+    const dy=nr.c[1]-pr.c[1], dr=((pr.rx+pr.rz)-(nr.rx+nr.rz))/2;
+    const ny=Math.abs(dy)<0.05?0:Math.max(-2,Math.min(2,dr/dy));
+    const row=[];
+    for (let k=0;k<=n;k++){
+      const a=a0+(a1-a0)*k/n, ca=Math.cos(a), sa=Math.sin(a);
+      const wb=r.wob?1+r.wob*(Math.sin(a*5+ri*2.1)*.6+Math.sin(a*11+ri*.7+1)*.4):1;
+      let nx=ca/Math.max(r.rx,.05), nz=sa/Math.max(r.rz,.05); const l0=Math.hypot(nx,nz)||1; nx/=l0; nz/=l0;
+      const L=Math.hypot(nx,ny,nz);
+      row.push([r.c[0]+ca*r.rx*wb, r.c[1], r.c[2]+sa*r.rz*wb, a/TAU, r.v!==undefined?r.v:r.c[1]*0.12, nx/L, ny/L, nz/L]);
+    }
+    return row;
+  });
+  for (let i=0;i<rings.length-1;i++){ const m=rings[i].m||m0; for (let k=0;k<n;k++) quad(o,V[i][k],V[i][k+1],V[i+1][k+1],V[i+1][k],m); }
+}
+function boxM(o,x0,y0,z0,x1,y1,z1,m,ur=1,vr=1){
+  const v=(x,y,z,u,w,n)=>[x,y,z,u*ur,w*vr,...n];
+  quad(o,v(x0,y0,z0,0,0,[0,0,-1]),v(x1,y0,z0,1,0,[0,0,-1]),v(x1,y1,z0,1,1,[0,0,-1]),v(x0,y1,z0,0,1,[0,0,-1]),m);
+  quad(o,v(x1,y0,z1,0,0,[0,0,1]),v(x0,y0,z1,1,0,[0,0,1]),v(x0,y1,z1,1,1,[0,0,1]),v(x1,y1,z1,0,1,[0,0,1]),m);
+  quad(o,v(x0,y0,z1,0,0,[-1,0,0]),v(x0,y0,z0,1,0,[-1,0,0]),v(x0,y1,z0,1,1,[-1,0,0]),v(x0,y1,z1,0,1,[-1,0,0]),m);
+  quad(o,v(x1,y0,z0,0,0,[1,0,0]),v(x1,y0,z1,1,0,[1,0,0]),v(x1,y1,z1,1,1,[1,0,0]),v(x1,y1,z0,0,1,[1,0,0]),m);
+  quad(o,v(x0,y1,z0,0,0,[0,1,0]),v(x1,y1,z0,1,0,[0,1,0]),v(x1,y1,z1,1,1,[0,1,0]),v(x0,y1,z1,0,1,[0,1,0]),m);
+  quad(o,v(x0,y0,z1,0,0,[0,-1,0]),v(x1,y0,z1,1,0,[0,-1,0]),v(x1,y0,z0,1,1,[0,-1,0]),v(x0,y0,z0,0,1,[0,-1,0]),m);
+}
+function grid(o,P0,P1,P2,P3,nu,nv,m,ur,vr,n){
+  const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t), pt=(s,t)=>[...lerp(lerp(P0,P1,s),lerp(P3,P2,s),t),s*ur,t*vr,...n];
+  for (let i=0;i<nu;i++) for (let j=0;j<nv;j++) quad(o,pt(i/nu,j/nv),pt((i+1)/nu,j/nv),pt((i+1)/nu,(j+1)/nv),pt(i/nu,(j+1)/nv),m);
+}
+// flat-shaded triangle with its normal pointing away from a centre point
+function triOut(o,a,b,c,m,centre){
+  const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]; const l=Math.hypot(...n)||1; n=n.map(x=>x/l);
+  const g=[(a[0]+b[0]+c[0])/3-centre[0],(a[1]+b[1]+c[1])/3-centre[1],(a[2]+b[2]+c[2])/3-centre[2]];
+  if (n[0]*g[0]+n[1]*g[1]+n[2]*g[2]<0) n=n.map(x=>-x);
+  o.push({p:[[...a,...n],[...b,...n],[...c,...n]],m});
+}
+
+// head profiles: [y, rx, rz, z offset]; y also sets where the face texture lands
+const HEADS={
+  Oval:   [[14.3,.42,.46,-.3],[14.55,.72,.78,-.15],[14.9,.9,.96,-.05],[15.4,1.0,1.08,0],[15.9,1.04,1.12,0],[16.4,1.05,1.14,0],[16.9,.95,1.06,.02],[17.2,.7,.82,.04],[17.38,.1,.1,.04]],
+  Round:  [[14.3,.56,.56,-.25],[14.55,.86,.88,-.12],[14.9,1.0,1.02,-.04],[15.4,1.06,1.1,0],[15.9,1.07,1.13,0],[16.4,1.06,1.14,0],[16.9,.96,1.06,.02],[17.2,.72,.84,.04],[17.38,.1,.1,.04]],
+  Angular:[[14.3,.58,.5,-.34],[14.55,.92,.84,-.14],[14.9,.99,.98,-.04],[15.4,.98,1.07,0],[15.9,1.03,1.12,0],[16.4,1.05,1.14,0],[16.9,.96,1.06,.02],[17.2,.72,.82,.04],[17.38,.1,.1,.04]],
+  Long:   [[14.3,.4,.44,-.3],[14.55,.68,.76,-.15],[14.9,.86,.94,-.05],[15.4,.96,1.06,0],[15.9,1.0,1.1,0],[16.4,1.02,1.12,0],[16.9,.93,1.04,.02],[17.2,.7,.8,.04],[17.38,.1,.1,.04]],
+};
+// The head (face, hair, hats, glasses) is modelled in its own coordinates; headPt scales it a little and lifts it
+// onto the longer body. Cameras and card anchors that look at the head go through headPt too.
+const HK=.86, HY=15.1;
+const headPt=p=>[p[0]*HK, HY+(p[1]-14.3)*HK, p[2]*HK];
+// FIT holds the head fitted to the user's photo: where the chin, mouth and nose really sit
+let FIT=null;
+const shapeKey=()=>{ const s=opt('FACE SHAPE'); return s==='Fitted'&&!FIT?'Oval':s; };
+// canonical height (what the face texture uses) -> actual height on the 3D head
+function yAct(shape,y){
+  if (shape==='Fitted' && FIT && y<15.92){
+    const M=FIT.map;
+    for (let i=0;i<M.length-1;i++){ const a=M[i], b=M[i+1]; if (y<=b[0]){ const t=(y-a[0])/(b[0]-a[0]); return a[1]+(b[1]-a[1])*t; } }
+  }
+  return shape==='Long'&&y<15.9 ? 15.9-(15.9-y)*1.22 : y;
+}
+const hv=y=>(y-14.3)/3.08;
+
+function buildAvatar(){
+  const o=[], hairS=opt('HAIR'), top=opt('TOP'), bot=opt('BOTTOM'), shoes=opt('SHOES'), ex=opt('EXTRA'), shape=shapeKey();
+
+  // blob shadow
+  const sh=[]; for (let k=0;k<=12;k++){ const a=k/12*TAU; sh.push([Math.cos(a)*2.6,0.03,Math.sin(a)*1.7,0,0,0,1,0]); }
+  for (let k=0;k<12;k++) o.push({p:[[0,0.03,0,0,0,0,1,0],sh[k],sh[k+1]],m:'shadow'});
+
+  // ---- body, built at full size: about 6.8 heads tall, broad shoulders, tapered waist (late-PS1 / early-PS2 proportions)
+  const add=bot==='Jeans'?0:bot==='Cargo'?.1:.05;           // how baggy the trousers are
+  const PV=y=>(y-.45)/8.55;                                 // trouser texture runs ankle (0) to hip (1)
+  for (const s of [-1,1]){
+    const lx=y=>s*(1.1-.12*y/8.9), rings=[];
+    if (bot==='Shorts'){
+      for (const [y,r,z] of [[.75,.36,0],[1.6,.42,.02],[2.8,.55,.06],[3.9,.47,.02],[4.6,.44,-.02],[5.2,.52,0]]) rings.push(R(lx(y),y,z,r,r*.96,'skin'));
+      for (const [y,r] of [[5.2,.8],[5.35,.84],[6.6,.86],[7.8,.9],[8.95,.92]]) rings.push(R(lx(y),y,0,r,r*.95,'bot',PV(y)));
+    } else {
+      // hem bunched over the shoe, calf, knee pushed slightly forward, full thigh
+      rings.push(R(lx(.45),.45,0,.3,.28,'bot',0));
+      for (const [y,r,z] of [[.45,.6,0],[.9,.6,0],[1.6,.56,0],[2.7,.6,.04],[3.8,.6,.02],[4.7,.62,-.06],[5.8,.7,-.02],[7.0,.8,0],[8.1,.88,0],[8.95,.92,0]]){
+        const rr=r+add*(y<5?1.2:.7); rings.push(R(lx(y),y,z,rr,rr*.94,'bot',PV(y))); }
+    }
+    loft(o,rings,10,'bot');
+    if (bot==='Cargo'){ const px=lx(5.4)+s*(.84+add); boxM(o,s>0?px-.05:px-.28,4.5,-.5,s>0?px+.28:px+.05,6.1,.42,'bot',.4,.3); }   // side pockets
+    // shoes
+    const fx=lx(.3);
+    if (shoes==='Boots'){
+      loft(o,[R(fx,.3,.05,.62,.66,'boot'),R(fx,2.3,.05,.6,.62,'boot'),R(fx,2.3,.05,.46,.46,'boot')],10,'boot');
+      boxM(o,fx-.58,.28,-1.6,fx+.58,1.05,.7,'boot'); boxM(o,fx-.64,0,-1.72,fx+.64,.3,.78,'boot');
+    } else {
+      // chunky sneaker: thick sole, padded upper, toe box, tongue
+      boxM(o,fx-.66,0,-1.8,fx+.66,.38,.82,'sole');
+      boxM(o,fx-.6,.38,-.75,fx+.6,1.15,.74,'shoe');
+      boxM(o,fx-.56,.38,-1.72,fx+.56,.86,-.75,'shoe');
+      boxM(o,fx-.42,.86,-1.3,fx+.42,1.02,-.75,'shoe');
+    }
+  }
+
+  // torso: hips, waist, ribcage, broad chest and shoulders. Texture runs hem (0) to collar (1).
+  const TV=y=>(y-9.3)/(14.4-9.3);
+  loft(o,[R(0,7.7,0,.5,.4,'bot',1),R(0,8.3,0,1.78,1.0,'bot',1),R(0,8.95,0,1.82,1.02,'belt'),R(0,9.3,0,1.82,1.02,'belt'),
+          R(0,9.3,0,1.86,1.07,'top',0),R(0,9.9,-.02,1.74,1.0,'top',TV(9.9)),R(0,10.9,-.04,1.76,1.02,'top',TV(10.9)),
+          R(0,11.9,-.07,1.96,1.12,'top',TV(11.9)),R(0,12.8,-.04,2.1,1.12,'top',TV(12.8)),R(0,13.5,.02,2.06,1.0,'top',TV(13.5)),
+          R(0,13.95,.06,1.62,.84,'top',TV(13.95)),R(0,14.25,.08,.92,.7,'top',TV(14.25)),R(0,14.4,.08,.64,.56,'top',1)],12,'top');
+  loft(o,[R(0,14.1,.1,.62,.58,'skin'),R(0,14.9,.06,.52,.5,'skin'),R(0,15.4,.0,.46,.46,'skin')],10,'skin');   // neck: short and thick
+
+  // arms: deltoid cap, biceps, elbow, forearm, wrist, clenched fist; held a little out from the body
+  const sl=top==='Tank'?'skin':'sleeve', fist=ex==='Gloves'?'glove':'fist', wrist=ex==='Gloves'?'glove':'skin';
+  for (const s of [-1,1]){
+    const ax=y=>s*(2.18+(13.6-y)*.17), az=y=>y>11.1?.05:.05-(11.1-y)*.1, AV=y=>(y-9)/(13.9-9);
+    loft(o,[R(s*1.95,14.02,.04,.2,.2,sl,1),R(s*2.1,13.86,.04,.6,.58,sl,1)],10,sl);       // shoulder cap
+    const A=[[13.86,.62,.6],[13.3,.7,.64],[12.5,.6,.58],[11.6,.5,.5],[11.1,.48,.48],[10.5,.53,.52],[9.8,.47,.45],[9.15,.37,.36]];
+    let rings;
+    if (top==='Tee') rings=[...A.slice(0,3).map(([y,r,rz])=>R(ax(y),y,az(y),r+.06,rz+.06,'sleeve',AV(y))),
+                            R(ax(12.15),12.15,az(12.15),.66,.64,'sleeve',AV(12.15)),R(ax(12.15),12.15,az(12.15),.5,.5,'skin'),
+                            ...A.slice(3).map(([y,r,rz])=>R(ax(y),y,az(y),r,rz,'skin'))];
+    else if (top==='Long sleeve') rings=[...A.map(([y,r,rz])=>R(ax(y),y,az(y),r+.07,rz+.07,'sleeve',AV(y))),R(ax(9.15),9.15,az(9.15),.36,.36,'skin')];
+    else rings=A.map(([y,r,rz])=>R(ax(y),y,az(y),r*.96,rz*.96,'skin'));
+    const hx=ax(8.4), hz=az(8.4)-.04;
+    rings.push(R(ax(9.0),9.0,az(9.0),.35,.36,wrist),R(hx,8.85,hz,.33,.44,fist),R(hx,8.5,hz-.04,.4,.54,fist),R(hx,7.95,hz-.06,.42,.56,fist),
+               R(hx,7.62,hz-.06,.34,.48,fist),R(hx,7.45,hz-.05,.16,.26,fist));
+    loft(o,rings,10,'skin');
+    boxM(o,hx-s*.2-.13,7.95,hz-.66,hx-s*.2+.13,8.7,hz-.36,fist==='fist'?'skin':'glove');   // thumb across the front of the fist
+    if (ex==='Gloves') loft(o,[R(ax(9.35),9.35,az(9.35),.42,.42,'glove'),R(ax(8.95),8.95,az(8.95),.42,.42,'glove')],10,'glove');
+  }
+
+  // ---- head: built at its original size in its own coordinates, then scaled and lifted onto the body (see headPt)
+  const hs=o.length;
+  // head: 14 segments, face texture wrapped once around
+  loft(o,HEADS[shape].map(([y,rx,rz,z])=>R(0,yAct(shape,y),z,rx,rz,'face',hv(y))),14,'face');
+
+  // nose: a small wedge, textured from the same face map so it blends in
+  const ns=opt('NOSE'), prot=ns==='Small'?.2:ns==='Wide'?.25:.3, nhw=ns==='Small'?.12:ns==='Wide'?.22:.15;
+  const fv=(x,yc,z)=>[x,yAct(shape,yc),z,.75+x/(TAU*1.1),hv(yc)];
+  const bridge=fv(0,15.92,-1.1), tip=fv(0,15.42,-1.08-prot), bl=fv(-nhw,15.36,-1.04), br=fv(nhw,15.36,-1.04), bt=fv(0,15.3,-1.04);
+  // smooth (Gouraud) normals so the nose blends into the face instead of reading as a flat wedge
+  const nn=v=>{ const l=Math.hypot(...v); return v.map(x=>x/l); };
+  const N=new Map([[bridge,nn([0,.25,-1])],[tip,nn([0,-.05,-1])],[bl,nn([-.45,-.25,-.85])],[br,nn([.45,-.25,-.85])],[bt,nn([0,-.6,-.8])]]);
+  for (const tr of [[bridge,tip,bl],[bridge,br,tip],[tip,bt,bl],[tip,br,bt]]) o.push({p:tr.map(v=>[...v,...N.get(v)]),m:'face'});
+
+  // ears (hidden under an afro)
+  if (opt('HAIR')!=='Afro') for (const s of [-1,1]){
+    const ex0=s>0?.98:-1.14, ex1=s>0?1.14:-.98;
+    boxM(o,ex0,yAct(shape,15.45),-.05,ex1,yAct(shape,16.2),.32,'skin');
+  }
+
+  // hair: cap with fringe + open shell around back and sides.
+  // Wavy/curly/coily hair gets more volume and a lumpy silhouette.
+  const tx=opt('TEXTURE'), vol={Straight:1,Wavy:1.04,Curly:1.1,Coily:1.15}[tx], wob={Straight:0,Wavy:.025,Curly:.06,Coily:.08}[tx];
+  const H=(y,z,rx,rz,k=1)=>{ const big=rx>.5; return {...R(0,y,z,big?rx*(1+(vol-1)*k):rx,big?rz*(1+(vol-1)*k):rz), wob:big?wob*k:0}; };
+  const back=-Math.PI/2+0.85, end=3*Math.PI/2-0.85;
+  const tight=hairS==='Buzz'||hairS==='Ponytail'||hairS==='Bun';   // hair lies close to the skull
+  let fringe=opt('FRINGE'); if (hairS==='Buzz'||hairS==='Afro') fringe='None';
+  if (hairS==='Afro'){
+    // one round mass: a tall dome closed over the top, then full-width sides that only curve in at the jaw,
+    // open at the face below the hairline. Width follows the photo when there is one (AFRO.w, 1 = default).
+    // wider than it is deep, centred a little behind the head, so the hairline sits on the forehead
+    const k=(tx==='Straight'?.85:1)*(AFRO.w||1), A=(y,z,r)=>({...R(0,y,z,r*k,r*k*.8),wob}), o0=o.length;
+    loft(o,[{...R(0,16.92,.05,1.06,1.16),wob:0},A(17.05,.36,2.0),A(17.5,.36,1.98),A(18.0,.36,1.82),A(18.4,.36,1.48),A(18.72,.36,.95),{...R(0,18.88,.36,.2,.2),wob:0}],16,'hair');
+    const jaw=Math.max(13.9,Math.min(15.2,AFRO.low||14.3));           // where the hair stops, from the photo
+    loft(o,[{...R(0,jaw,.42,1.02*k,1.02*k),wob:0},A(jaw+.25,.4,1.38),A(jaw+.8,.38,1.74),A(15.75,.36,1.94),A(16.45,.36,2.02),A(17.05,.36,2.0)],14,'hair',-Math.PI/2+.92,3*Math.PI/2-.92);
+    // repeat the curl texture around the mass instead of stretching one copy over it
+    for (let i=o0;i<o.length;i++) o[i].p=o[i].p.map(v=>{ const w=v.slice(); w[3]*=5; w[4]*=4; return w; });
+  } else {
+    const cap=[H(17.5,.04,.1,.1),H(17.36,.04,.7,.76,tight?0:1)];
+    if (hairS==='Buzz') cap.push(H(17.0,.04,1.06,1.17,0),H(16.85,.04,1.07,1.18,0));
+    else if (fringe==='None') cap.push(H(17.12,.02,1.02,1.14,tight?0:1));
+    else cap.push(H(16.98,.02,1.0,1.1),H(fringe==='Short'?16.78:16.55,0,1.11,1.2));
+    loft(o,cap,14,hairS==='Buzz'?'hair':'hair');
+  }
+  if (hairS==='Bob') loft(o,[H(14.35,0,1.04,1.14),H(14.75,.05,1.18,1.27),H(15.7,.05,1.21,1.3),H(16.7,0,1.12,1.22)],12,'hair',back,end);
+  if (hairS==='Crop') loft(o,[H(15.3,.1,1.08,1.14),H(16.1,.05,1.11,1.19),H(16.85,0,1.08,1.18)],12,'hair',back,end);
+  if (hairS==='Long') loft(o,[H(12.3,.55,1.15,.85),H(13.6,.35,1.28,1.1),H(14.8,.1,1.23,1.3),H(15.8,.05,1.21,1.3),H(16.7,0,1.12,1.22)],12,'hair',back,end);
+  if (tight){
+    // close to the head behind the ears, ears left showing
+    const lo=hairS==='Buzz'?15.5:15.2;
+    loft(o,[R(0,lo,.14,1.02,1.12),R(0,16.2,.08,1.09,1.2),R(0,17.0,.04,1.06,1.18),R(0,17.36,.04,.7,.76)],12,'hair',-.5,Math.PI+.5);
+  }
+  if (hairS==='Ponytail'){
+    // tie at the back of the crown, tail hanging down the back
+    loft(o,[R(0,16.3,1.3,.21,.21,'tie'),R(0,16.6,1.27,.23,.23,'tie')],8,'tie');
+    const pv=vol*vol;
+    loft(o,[{...R(0,13.3,1.62,.08,.08),wob:0},{...R(0,13.8,1.62,.24*pv,.2*pv),wob},{...R(0,14.9,1.58,.36*pv,.3*pv),wob},
+            {...R(0,15.8,1.48,.33*pv,.3*pv),wob},{...R(0,16.35,1.32,.2,.2),wob:0}],8,'hair');
+  }
+  if (hairS==='Bun'){
+    // round bun on top-back of the head
+    const br=.52*vol, cy=17.55, cz=.55, rings=[];
+    for (let i=0;i<=6;i++){ const ang=-Math.PI/2+Math.PI*i/6, rr=Math.max(.04,Math.cos(ang)*br);
+      rings.push({...R(0,cy+Math.sin(ang)*br,cz,rr,rr),wob:i>0&&i<6?wob:0}); }
+    loft(o,[R(0,cy-br*.9,cz,.3,.3,'tie'),R(0,cy-br*.7,cz,.36,.36,'tie')],8,'tie');
+    loft(o,rings,10,'hair');
+  }
+
+  if (ex==='Beanie') loft(o,[R(0,16.25,0,1.17,1.27),R(0,16.95,0,1.12,1.22),R(0,17.55,0,.82,.9),R(0,17.85,0,.12,.12)],14,'beanie');
+  if (ex==='Glasses'){
+    boxM(o,-1.0,15.98,-1.26,1.0,16.1,-1.2,'lens');
+    for (const x of [-.53,.53]) boxM(o,x-.3,15.68,-1.25,x+.3,16.06,-1.21,'lens');
+    for (const x of [-1.12,1.02]) boxM(o,x,15.98,-1.22,x+.1,16.08,.1,'lens');
+  }
+  for (let i=hs;i<o.length;i++) o[i].p=o[i].p.map(v=>{ const w=v.slice(), q=headPt(v); w[0]=q[0]; w[1]=q[1]; w[2]=q[2]; return w; });
+  return o;
+}
+
+function buildRoom(){
+  const o=[];
+  grid(o,[-30,0,-20],[30,0,-20],[30,0,45],[-30,0,45],8,10,'wood',4,5,[0,1,0]);
+  grid(o,[-30,0,45],[30,0,45],[30,50,45],[-30,50,45],8,6,'wall',4,3,[0,0,-1]);
+  grid(o,[-30,0,-20],[-30,0,45],[-30,50,45],[-30,50,-20],8,6,'wall',4,3,[1,0,0]);
+  grid(o,[30,0,45],[30,0,-20],[30,50,-20],[30,50,45],8,6,'wall',4,3,[-1,0,0]);
+  grid(o,[5,17,44.9],[13,17,44.9],[13,27,44.9],[5,27,44.9],1,1,'window',1,1,[0,0,-1]);
+  for (const x of [-22,-6,10,26]) boxM(o,x-1.2,0,44,x+1.2,50,45,'beam',1,3);
+  boxM(o,-30,30,-20,30,32,45,'beam',6,1);
+  boxM(o,12,0,14,19,6,21,'crate'); boxM(o,13.5,6,15.5,17.5,9,19.5,'crate'); boxM(o,-22,0,22,-13,7.5,31,'crate');
+  return o;
+}
+
+// ================= backgrounds: room, sky, beach =================
+// scale the texture coordinates of everything added since o0 (repeat a texture instead of stretching it)
+const rep=(o,o0,ku,kv)=>{ for (let i=o0;i<o.length;i++) o[i].p=o[i].p.map(v=>{ const w=v.slice(); w[3]*=ku; w[4]*=kv; return w; }); };
+function skyDome(o,m){ const o0=o.length;
+  loft(o,[R(0,-6,0,80,80,m,.02),R(0,0,0,80,80,m,.1),R(0,22,0,78,78,m,.42),R(0,46,0,66,66,m,.74),R(0,66,0,42,42,m,.95),R(0,74,0,4,4,m,1)],24,m);
+  rep(o,o0,3,1); }
+// round lumpy blob: cloud puffs, rocks, a distant island
+function blob(o,x,y,z,sx,sy,sz,m,wob=.12){
+  const rings=[]; for (let i=0;i<=6;i++){ const a=-Math.PI/2+Math.PI*i/6, c=Math.max(.05,Math.cos(a));
+    rings.push({...R(x,y+Math.sin(a)*sy,z,sx*c,sz*c,m,i/6),wob:i>0&&i<6?wob:0}); }
+  loft(o,rings,10,m); }
+function palm(o,x0,z0,h,lean,seed){
+  const r=seeded(seed), N=7, rings=[], bend=t=>lean*t*t*h*.32;
+  for (let i=0;i<=N;i++){ const t=i/N; rings.push(R(x0+bend(t),t*h,z0,.55-.27*t,.55-.27*t,'bark',t*5)); }
+  loft(o,rings,8,'bark');
+  const top=[x0+bend(1),h,z0], under=[top[0],h-6,top[2]];
+  for (let k=0;k<9;k++){                                    // fronds: drooping leaf strips
+    const a=k/9*TAU+r()*.35, L=5+r()*1.8, S=6; let prev=null;
+    for (let j=0;j<=S;j++){ const t=j/S, d=t*L, y=h+1.4*Math.sin(t*Math.PI*.55)-t*t*3.2, w=.95*Math.sin(Math.PI*Math.min(1,.08+t*.95));
+      const cx=top[0]+Math.cos(a)*d, cz=top[2]+Math.sin(a)*d, px=-Math.sin(a)*w, pz=Math.cos(a)*w;
+      const cur=[[cx+px,y-.15,cz+pz,0,t],[cx,y+.18,cz,.5,t],[cx-px,y-.15,cz-pz,1,t]];
+      if (prev) for (const q of [0,1]){ triOut(o,prev[q],prev[q+1],cur[q+1],'leaf',under); triOut(o,prev[q],cur[q+1],cur[q],'leaf',under); }
+      prev=cur; }
+  }
+  for (let k=0;k<3;k++){ const a=k*2.1; blob(o,top[0]+Math.cos(a)*.45,h-.45,top[2]+Math.sin(a)*.45,.32,.34,.32,'coconut',0); }
+}
+function buildSky(){
+  const o=[]; skyDome(o,'skyhigh');
+  const o0=o.length; grid(o,[-90,0,-60],[90,0,-60],[90,0,80],[-90,0,80],10,10,'cfloor',1,1,[0,1,0]); rep(o,o0,9,8);
+  // a little cloud island to stand on, then big puffs out in the distance and a few floating high up
+  for (const [x,z,s] of [[-4.5,1.5,2.4],[4.8,2.5,2.2],[-2,5,2.8],[2.5,6,2.6],[-7,-1,1.6],[7.5,-.5,1.8]]) blob(o,x,0,z,s,s*.55,s,'cloud',.16);
+  for (const [x,y,z,s] of [[-32,1,42,9],[36,2,52,12],[-58,0,22,10],[22,-1,28,6],[58,0,12,8],[-20,-1,16,5],[-8,-2,60,14],[50,-1,70,13]]) blob(o,x,y,z,s,s*.5,s*.8,'cloud',.18);
+  for (const [x,y,z,s] of [[-26,24,46,5],[30,30,56,6],[8,36,64,4]]) blob(o,x,y,z,s,s*.45,s*.7,'cloud',.2);
+  return o;
+}
+function buildBeach(){
+  const o=[]; skyDome(o,'skyday');
+  let o0=o.length; grid(o,[-90,0,-60],[90,0,-60],[90,0,22],[-90,0,22],10,8,'sand',1,1,[0,1,0]); rep(o,o0,14,9);
+  o0=o.length; grid(o,[-90,.02,22],[90,.02,22],[90,.02,27],[-90,.02,27],10,1,'shore',1,1,[0,1,0]); rep(o,o0,14,1);
+  o0=o.length; grid(o,[-90,-.05,27],[90,-.05,27],[90,-.05,80],[-90,-.05,80],10,6,'water',1,1,[0,1,0]); rep(o,o0,12,7);
+  blob(o,-42,-1,72,16,6,7,'jungle',.1); blob(o,-30,-1,74,8,3.5,5,'jungle',.1);      // a far island
+  palm(o,-44,72,9,.6,7); palm(o,-38,73,7,-.5,8);
+  palm(o,-9,24,15,.7,1); palm(o,-21,20,12,-.4,2); palm(o,16,16,14,-.6,3); palm(o,24,7,11,.5,4);
+  for (const [x,z,s] of [[11,10,1.6],[13,11.5,.9],[-10,6,1.1],[30,19,2.4],[-28,9,1.8]]) blob(o,x,0,z,s,s*.6,s,'rock',.22);
+  return o;
+}
+
+// ================= software rasterizer =================
+function target(w,h){ return {w,h,img:new ImageData(w,h),z:new Float32Array(w*h)}; }
+function clear(T,c){ const d=T.img.data; for (let i=0;i<d.length;i+=4){ d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=255; } T.z.fill(1e9); }
+function raster(T,A,B,C,tx,tint){
+  const ax=A[0],ay=A[1],bx=B[0],by=B[1],cx=C[0],cy=C[1];
+  const area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax); if (area===0) return;
+  const ia=1/area, w=T.w, d=T.img.data, zb=T.z, td=tx.d, tw=tx.w, th=tx.h, mw=tx.mw, mh=tx.mh;
+  const x0=Math.max(0,Math.min(ax,bx,cx)), x1=Math.min(w-1,Math.max(ax,bx,cx));
+  const y0=Math.max(0,Math.min(ay,by,cy)), y1=Math.min(T.h-1,Math.max(ay,by,cy));
+  for (let y=y0;y<=y1;y++){ const py=y+.5;
+    for (let x=x0;x<=x1;x++){ const px=x+.5;
+      const w0=((bx-px)*(cy-py)-(by-py)*(cx-px))*ia; if (w0<0) continue;
+      const w1=((cx-px)*(ay-py)-(cy-py)*(ax-px))*ia; if (w1<0) continue;
+      const w2=1-w0-w1; if (w2<0) continue;
+      const z=w0*A[2]+w1*B[2]+w2*C[2], i=y*w+x; if (z>=zb[i]) continue; zb[i]=z;
+      const u=w0*A[3]+w1*B[3]+w2*C[3], v=w0*A[4]+w1*B[4]+w2*C[4], l=w0*A[5]+w1*B[5]+w2*C[5];
+      const ti=(((((1-v)*th)|0)&mh)*tw+(((u*tw)|0)&mw))*4, o=i*4;
+      d[o]=td[ti]*l*tint[0]; d[o+1]=td[ti+1]*l*tint[1]; d[o+2]=td[ti+2]*l*tint[2];
+    }
+  }
+}
+const EMIT={window:1.5,shadow:1,skyhigh:1,skyday:1};
+function draw(T,cam,tris,rotY,light,tint){
+  const ca=Math.cos(rotY), sa=Math.sin(rotY), cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const P=[[],[],[]];
+  for (const t of tris){
+    const tx=TEX[t.m]; let ok=true;
+    for (let k=0;k<3;k++){
+      const v=t.p[k];
+      const wx=v[0]*ca-v[2]*sa, wz=v[0]*sa+v[2]*ca, wy=v[1];
+      const nx=v[5]*ca-v[7]*sa, nz=v[5]*sa+v[7]*ca, ny=v[6];
+      const l=EMIT[t.m]!==undefined?EMIT[t.m]:light(wx,wy,wz,nx,ny,nz);
+      const x=wx-cam.pos[0], y0=wy-cam.pos[1], z0=wz-cam.pos[2];
+      const y=y0*cp+z0*sp, z=z0*cp-y0*sp;
+      if (z<0.3){ ok=false; break; }
+      const q=P[k]; q[0]=Math.round(cam.cx+x*cam.f/z); q[1]=Math.round(cam.cy-y*cam.f/z); q[2]=z; q[3]=v[3]; q[4]=v[4]; q[5]=l;
+    }
+    if (ok) raster(T,P[0],P[1],P[2],tx,tint);
+  }
+}
+const LDIR=(()=>{ const v=[-0.5,0.55,-0.7], l=Math.hypot(...v); return v.map(x=>x/l); })();
+const avatarLight=(x,y,z,nx,ny,nz)=>0.32+0.85*Math.max(0,nx*LDIR[0]+ny*LDIR[1]+nz*LDIR[2]);
+const roomLight=(x,y,z,nx,ny,nz)=>{ const lx=0-x, ly=24-y, lz=-4-z, d2=lx*lx+ly*ly+lz*lz, dl=Math.sqrt(d2);
+  return 0.07+1.7*Math.max(0,(nx*lx+ny*ly+nz*lz)/dl)/(1+d2/650); };
+const SUN=(()=>{ const v=[-.4,.8,-.45], l=Math.hypot(...v); return v.map(x=>x/l); })();
+const sunLight=(x,y,z,nx,ny,nz)=>0.5+0.65*Math.max(0,nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
+const SCENES={
+  Room:  {build:buildRoom,  light:roomLight, tint:[1.08,.97,.84], bg:[8,7,7]},
+  Sky:   {build:buildSky,   light:sunLight,  tint:[1,.99,1.04],   bg:[50,80,160]},
+  Beach: {build:buildBeach, light:sunLight,  tint:[1.05,1.02,.96], bg:[110,170,225]},
+};
+function camera(pos,tgt,f,cx,cy){ return {pos,pitch:Math.atan2(pos[1]-tgt[1],tgt[2]-pos[2]),f,cx,cy}; }
+const lerp3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+
+// ================= frame setup =================
+const LW=320, LH=240;
+const main=target(LW,LH), lo=document.createElement('canvas'); lo.width=LW; lo.height=LH; const lx=lo.getContext('2d');
+const port=target(64,64), po=document.createElement('canvas'); po.width=64; po.height=64; const pox=po.getContext('2d');
+const BODY={pos:[0,12.2,-37],tgt:[0,9.6,0]}, FACE={pos:headPt([0,16.1,-12.5]),tgt:headPt([0,15.65,0])};
+const PCAM=camera(headPt([0,16.1,-6.8]),headPt([0,15.8,0]),92,32,30);
+const WARM=[1.08,.97,.84];
+let room=[], sceneName=null, avatar=[], roomCache=null, cachedZoom=-1;
+let level=null, sel=0, ang=0, filt=true, now=0, toast=0, zoom=0, nextBlink=2, blinkEnd=0;
+const held=new Set();
+
+function rebuild(){ buildTextures(); avatar=buildAvatar();
+  if (opt('SCENE')!==sceneName){ sceneName=opt('SCENE'); room=SCENES[sceneName].build(); roomCache=null; } }
+// zoom: 0 = full body, 1 = face, -1 = pulled back (data view, room for the cards)
+const OUT={pos:[0,11.6,-41],tgt:[0,8.6,0]};
+function mainCam(){
+  if (zoom<0){ const z=-zoom, e=z*z*(3-2*z); return camera(lerp3(BODY.pos,OUT.pos,e),lerp3(BODY.tgt,OUT.tgt,e),290,LW/2+10,LH/2); }
+  const e=zoom*zoom*(3-2*zoom); return camera(lerp3(BODY.pos,FACE.pos,e),lerp3(BODY.tgt,FACE.tgt,e),290,LW/2+10,LH/2); }
+
+// ================= PS1 filter =================
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function ps1Filter(){
+  const im=ctx.getImageData(0,0,W,H), d=im.data;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const i=(y*W+x)*4, o=(BAY[(y&3)*4+(x&3)]-7.5)*1.1+(Math.random()-0.5)*10;
+    for (let k=0;k<3;k++){ let v=d[i+k]+o; v=v<0?0:v>255?255:v; d[i+k]=v&0xF8; }
+  }
+  ctx.putImageData(im,0,0);
+}
+
+// ================= UI =================
+const UF='"Trebuchet MS",Verdana,sans-serif', HF='"Arial Black","Trebuchet MS",sans-serif';
+function T(s,x,y,font,fill,align='left',sh='rgba(0,0,0,.8)'){ ctx.font=font; ctx.textAlign=align; ctx.textBaseline='alphabetic'; if (sh){ ctx.fillStyle=sh; ctx.fillText(s,x+2,y+2); } ctx.fillStyle=fill; ctx.fillText(s,x,y); }
+function chamfer(x,y,w,h,c){ ctx.beginPath(); ctx.moveTo(x+c,y); ctx.lineTo(x+w,y); ctx.lineTo(x+w,y+h-c); ctx.lineTo(x+w-c,y+h); ctx.lineTo(x,y+h); ctx.lineTo(x,y+c); ctx.closePath(); }
+function panel(x,y,w,h,tab){
+  chamfer(x,y,w,h,12);
+  const g=ctx.createLinearGradient(0,y,0,y+h); g.addColorStop(0,'rgba(34,42,60,.88)'); g.addColorStop(1,'rgba(14,18,28,.9)');
+  ctx.fillStyle=g; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='#7d8aa6'; ctx.stroke();
+  chamfer(x+4,y+4,w-8,h-8,9); ctx.lineWidth=1; ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.stroke();
+  if (tab){
+    ctx.font=`italic bold 11px ${UF}`; const tw=ctx.measureText(tab).width+22;
+    chamfer(x+10,y-12,tw,16,6); ctx.fillStyle='#3a4660'; ctx.fill(); ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=1.5; ctx.stroke();
+    T(tab,x+21,y+1,`italic bold 11px ${UF}`,'#f0b040');
+  }
+}
+function chevron(x,y,dir,a){ ctx.fillStyle=`rgba(240,130,30,${a})`; ctx.strokeStyle=`rgba(60,20,0,${a})`; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x+dir*16,y); ctx.lineTo(x,y-16); ctx.lineTo(x,y-7); ctx.lineTo(x-dir*10,y-7); ctx.lineTo(x-dir*10,y+7); ctx.lineTo(x,y+7); ctx.lineTo(x,y+16); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+function tri(x,y,dir,col){ ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(x+dir*5,y); ctx.lineTo(x-dir*4,y-5); ctx.lineTo(x-dir*4,y+5); ctx.closePath(); ctx.fill(); }
+
+let SOURCES=[['SPOTIFY',0],['INSTAGRAM',0],['HINGE',0],['YOUTUBE',0],['NETFLIX',0]], STATLINE='no data connected yet';
+let BIO='No data connected yet. Press TAB to see YOUR DATA and add an export.';
+const rows=()=>level===null?CATS:[...CATS[level].items,{k:'BACK'}];
+const PHOTO_FEATS=new Set(['EYES','EYE COLOR','BROWS','LIPS','LIP COLOR','MARKS']);
+
+// ---------- photo: load, align, apply ----------
+let aligning=false, faceDirty=false, backup=null, drag=null;
+const fileIn=document.getElementById('file');
+function openPicker(){ fileIn.value=''; fileIn.click(); }
+function snapshot(){ return {photo:PHOTO&&{...PHOTO}, face:O.FACE.i, skin:O.SKIN.i}; }
+function loadPhoto(file){
+  if (!file || !file.type.startsWith('image/')) return;
+  const url=URL.createObjectURL(file), im=new Image();
+  im.onload=()=>{
+    const k=Math.min(1,1024/Math.max(im.width,im.height)), c=document.createElement('canvas');
+    c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+    const g=c.getContext('2d'); g.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    backup=snapshot();
+    PHOTO={c,d:g.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height,
+           cx:G.x+G.w/2, cy:G.y+G.h*.6, s:(G.w*2.0)/c.width, rot:0};
+    level=0; sel=2; aligning=true; eyeClicks=[]; O.FACE.i=1; FIT=null; applyPhoto(); cv.focus();
+    analyzePhoto();
+  };
+  im.src=url;
+}
+function applyPhoto(){
+  SKINS[5]=photoSkin();
+  if (O.SKIN.v.length<6) O.SKIN.v.push('Photo');
+  O.SKIN.i=5; rebuild();
+}
+function startAlign(){ if (!PHOTO) return; backup=snapshot(); O.FACE.i=1; aligning=true; eyeClicks=[]; applyPhoto(); }
+function endAlign(keep){
+  aligning=false; drag=null;
+  if (keep) rebuild();                     // full-detail face once alignment is done
+  if (!keep && backup){ PHOTO=backup.photo; O.FACE.i=PHOTO?backup.face:0; O.SKIN.i=Math.min(backup.skin,PHOTO?5:4); rebuild(); }
+}
+function drawAlign(t){
+  panel(58,58,214,382,'LINE UP YOUR FACE');
+  ctx.save(); ctx.beginPath(); ctx.rect(PBOX.x,PBOX.y,PBOX.w,PBOX.h); ctx.clip();
+  ctx.fillStyle='#0a0c12'; ctx.fillRect(PBOX.x,PBOX.y,PBOX.w,PBOX.h);
+  ctx.translate(PHOTO.cx,PHOTO.cy); ctx.rotate(PHOTO.rot); ctx.scale(PHOTO.s,PHOTO.s);
+  ctx.imageSmoothingEnabled=true; ctx.drawImage(PHOTO.c,-PHOTO.w/2,-PHOTO.h/2);
+  if (PHOTO.hairOv && showHair) ctx.drawImage(PHOTO.hairOv,-PHOTO.w/2,-PHOTO.h/2,PHOTO.w,PHOTO.h);
+  ctx.restore();
+  // face outline traced from the actual head shape
+  const gx=nx=>G.x+nx*G.w, gy=ny=>G.y+ny*G.h, outline=[];
+  for (let yc=14.3;yc<=16.95;yc+=.05){ const r=headAt(yc)[1]*.86; outline.push(toGuide(r,yAct(shapeKey(),yc))); }
+  const path=()=>{ ctx.moveTo(gx(outline[0][0]),gy(outline[0][1]));
+    for (const p of outline) ctx.lineTo(gx(p[0]),gy(p[1]));
+    for (let i=outline.length-1;i>=0;i--) ctx.lineTo(gx(1-outline[i][0]),gy(outline[i][1])); ctx.closePath(); };
+  ctx.save(); ctx.beginPath(); ctx.rect(PBOX.x,PBOX.y,PBOX.w,PBOX.h); path();
+  ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fill('evenodd'); ctx.restore();
+  ctx.setLineDash([5,4]); ctx.lineDashOffset=-t*12; ctx.strokeStyle='#f07018'; ctx.lineWidth=2;
+  ctx.beginPath(); path(); ctx.stroke(); ctx.setLineDash([]);
+  const gd=guide();
+  ctx.strokeStyle='#ffd040'; ctx.lineWidth=1.5;
+  for (const [ex,ey] of [gd.eyeL,gd.eyeR]){
+    const x=gx(ex), y=gy(ey);
+    ctx.beginPath(); ctx.arc(x,y,6,0,TAU); ctx.moveTo(x-10,y); ctx.lineTo(x-3,y); ctx.moveTo(x+3,y); ctx.lineTo(x+10,y); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(gx(.5)-4,gy(gd.nose)); ctx.lineTo(gx(.5)+4,gy(gd.nose));
+  ctx.moveTo(gx(.39),gy(gd.mouth)); ctx.lineTo(gx(.61),gy(gd.mouth)); ctx.stroke();
+  T('EYES',gx(.5),gy(gd.eyeL[1])-12,`bold 9px ${UF}`,'#ffd040','center');
+  T('MOUTH',gx(.5),gy(gd.mouth)+14,`bold 9px ${UF}`,'#ffd040','center');
+  // first eye click, waiting for the second
+  if (eyeClicks.length===1){ const [x,y]=fromImg(eyeClicks[0]); ctx.strokeStyle='#40e0ff'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(x-7,y); ctx.lineTo(x+7,y); ctx.moveTo(x,y-7); ctx.lineTo(x,y+7); ctx.stroke(); }
+  ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=2; ctx.strokeRect(PBOX.x,PBOX.y,PBOX.w,PBOX.h);
+  if (detecting){
+    ctx.fillStyle='rgba(8,10,16,.6)'; ctx.fillRect(PBOX.x,PBOX.y,PBOX.w,PBOX.h);
+    T('FINDING YOUR FACE'+'.'.repeat(1+Math.floor(t*3)%3),165,PBOX.y+PBOX.h/2,`italic 900 13px ${HF}`,'#ffc040','center');
+  }
+  T(hairMsg.replace('Hair: ',''),165,374,`bold ${hairMsg.length>40?9:hairMsg.length>32?10:11}px ${UF}`,'#80e070','center');
+  T(detecting?'analysing on this computer…':detectMsg||'',165,360,`bold 11px ${UF}`,detectMsg.startsWith('Found')?'#80e070':'#ffc040','center');
+  T(eyeClicks.length?'now click the other eye':'CLICK both eyes to fine-tune',165,388,`bold 11px ${UF}`,'#40e0ff','center');
+  T('DRAG move  WHEEL zoom  Q/E tilt',165,402,`bold 11px ${UF}`,'#c8ccd8','center');
+  T('H hair  ENTER done  ESC cancel',165,416,`bold 11px ${UF}`,'#ffc040','center');
+  T('Photo stays on this computer.',165,431,`italic 10px ${UF}`,'#8a96b0','center');
+}
+// photo <-> screen conversions, and snapping two clicked eyes onto the guide
+function toImg([x,y]){ const P=PHOTO, dx=x-P.cx, dy=y-P.cy, c=Math.cos(P.rot), s=Math.sin(P.rot); return [(dx*c+dy*s)/P.s+P.w/2,(-dx*s+dy*c)/P.s+P.h/2]; }
+function fromImg([ix,iy]){ const P=PHOTO, vx=(ix-P.w/2)*P.s, vy=(iy-P.h/2)*P.s, c=Math.cos(P.rot), s=Math.sin(P.rot); return [P.cx+vx*c-vy*s,P.cy+vx*s+vy*c]; }
+function fitEyes(e1,e2){
+  if (e1[0]>e2[0]) [e1,e2]=[e2,e1];
+  const gd=guide(), m1=[G.x+gd.eyeL[0]*G.w,G.y+gd.eyeL[1]*G.h], m2=[G.x+gd.eyeR[0]*G.w,G.y+gd.eyeR[1]*G.h];
+  const de=[e2[0]-e1[0],e2[1]-e1[1]], dm=[m2[0]-m1[0],m2[1]-m1[1]];
+  const s=Math.hypot(...dm)/Math.max(1,Math.hypot(...de)), rot=Math.atan2(dm[1],dm[0])-Math.atan2(de[1],de[0]);
+  const vx=(e1[0]-PHOTO.w/2)*s, vy=(e1[1]-PHOTO.h/2)*s, c=Math.cos(rot), sn=Math.sin(rot);
+  PHOTO.s=s; PHOTO.rot=rot; PHOTO.cx=m1[0]-(vx*c-vy*sn); PHOTO.cy=m1[1]-(vx*sn+vy*c); faceDirty=true;
+}
+let eyeClicks=[], clickStart=null;
+function eyeClick(p){ eyeClicks.push(toImg(p)); if (eyeClicks.length===2){ fitEyes(...eyeClicks); eyeClicks=[]; } }
+
+// ================= face detection (MediaPipe Face Landmarker, runs locally) =================
+// Model and WebAssembly ship in this folder; nothing is fetched from the internet.
+let WAVY_STEADY=.75, HAIRDBG=null, LANDMARKER=null, SEGMENTER=null, VISION=null, detecting=false, detectMsg='', hairMsg='', showHair=true;
+const local=p=>new URL(p,location.href).href;
+async function vision(){
+  if (!VISION){
+    const mod=await import('./vendor/mediapipe/vision_bundle.mjs');
+    VISION={mod, files:await mod.FilesetResolver.forVisionTasks(local('./vendor/mediapipe/wasm'))};
+  }
+  return VISION;
+}
+async function getLandmarker(){
+  if (LANDMARKER) return LANDMARKER;
+  const {mod,files}=await vision();
+  LANDMARKER=await mod.FaceLandmarker.createFromOptions(files,{
+    baseOptions:{modelAssetPath:local('./models/face_landmarker.task'), delegate:'CPU'}, runningMode:'IMAGE', numFaces:1});
+  return LANDMARKER;
+}
+async function getSegmenter(){
+  if (SEGMENTER) return SEGMENTER;
+  const {mod,files}=await vision();
+  SEGMENTER=await mod.ImageSegmenter.createFromOptions(files,{
+    baseOptions:{modelAssetPath:local('./models/hair_segmenter.tflite'), delegate:'CPU'}, runningMode:'IMAGE',
+    outputCategoryMask:true, outputConfidenceMasks:false});
+  return SEGMENTER;
+}
+// hair mask for the current photo: 1 = hair
+async function hairMask(){
+  const seg=await getSegmenter();
+  return new Promise(res=>seg.segment(PHOTO.c,r=>{ const m=r.categoryMask; res({w:m.width,h:m.height,d:m.getAsUint8Array().slice()}); }));
+}
+async function analyzePhoto(){
+  if (!location.protocol.startsWith('http')){ detectMsg='No auto-fit here: open via Start Avatar.cmd'; return; }
+  detecting=true; detectMsg=''; hairMsg='';
+  try{
+    const lm=await getLandmarker();
+    const pts=lm.detect(PHOTO.c).faceLandmarks?.[0];
+    if (!pts){ detectMsg='No face found. Line it up by hand.'; return; }
+    const frame=applyLandmarks(pts.map(p=>[p.x*PHOTO.w,p.y*PHOTO.h]));
+    try { applyHair(await hairMask(),frame); }
+    catch(err){ console.error(err); hairMsg='Hair: could not read it, set by hand'; }
+    applyPhoto();
+  } catch(err){ console.error(err); detectMsg='Auto-detect failed. Line it up by hand.'; }
+  finally{ detecting=false; }
+}
+
+// ---------- hair: colour, fringe, length from the segmentation mask ----------
+function hairName([r,g,b]){
+  const l=.3*r+.59*g+.11*b, mx=Math.max(r,g,b), mn=Math.min(r,g,b), sat=(mx-mn)/(mx||1);
+  if (sat>.35 && (b>r||g>r*1.05)) return 'dyed';
+  if (l<42) return 'black';
+  if (sat<.14 && l>140) return 'grey';
+  const hue=r===mx&&mx>mn ? 60*((g-b)/(mx-mn)) : 99;          // 0 = red, ~25-35 = browns
+  if (hue<21 && sat>.55 && l>55) return 'red';
+  if (l>135) return 'blonde';
+  if (l>90) return 'light brown';
+  return l<62?'dark brown':'brown';
+}
+function applyHair(M,{mid,u,n,K}){
+  // head coords -> mask value: 1 hair, 0 not hair, -1 off the photo
+  const at=(x,y)=>{ const a=x/K, b=(15.92-y)/K, ix=mid[0]+u[0]*a+n[0]*b, iy=mid[1]+u[1]*a+n[1]*b;
+    const mx=Math.floor(ix*M.w/PHOTO.w), my=Math.floor(iy*M.h/PHOTO.h);
+    if (mx<0||my<0||mx>=M.w||my>=M.h) return -1; return M.d[my*M.w+mx]>0?1:0; };
+  const frac=(x0,x1,y0,y1,nx=10,ny=6)=>{ let h=0,c=0; for (let i=0;i<nx;i++) for (let j=0;j<ny;j++){
+    const v=at(x0+(x1-x0)*(i+.5)/nx, y0+(y1-y0)*(j+.5)/ny); if (v>=0){ c++; h+=v; } } return c?h/c:0; };
+
+  // overlay for the alignment view
+  const ov=document.createElement('canvas'); ov.width=M.w; ov.height=M.h;
+  const og=ov.getContext('2d'), oi=og.createImageData(M.w,M.h);
+  for (let i=0;i<M.d.length;i++) if (M.d[i]>0){ oi.data[i*4]=60; oi.data[i*4+1]=230; oi.data[i*4+2]=255; oi.data[i*4+3]=95; }
+  og.putImageData(oi,0,0); PHOTO.hairOv=ov;
+
+  const top=frac(-1.1,1.1,17.0,18.3);
+  if (top<.2){ hairMsg='Hair: buzzed, very short or none found'; O.HAIR.i=O.HAIR.v.indexOf('Buzz'); O.FRINGE.i=O.FRINGE.v.indexOf('None'); return; }
+
+  // colour: the darker-middle of all hair pixels. Light from behind (a lamp, a window) catches the edges
+  // of curls and would otherwise make dark hair read a shade or two lighter.
+  const px=[];
+  for (let my=0;my<M.h;my+=2) for (let mx=0;mx<M.w;mx+=2) if (M.d[my*M.w+mx]>0){
+    const c=photoPx(mx*PHOTO.w/M.w,my*PHOTO.h/M.h); if (c) px.push([.3*c[0]+.59*c[1]+.11*c[2],c]); }
+  px.sort((a,b)=>a[0]-b[0]);
+  const lo=Math.floor(px.length*.12), hi=Math.max(lo+1,Math.floor(px.length*.62));
+  let col=[0,0,0]; for (let i=lo;i<hi;i++) col=col.map((v,k)=>v+px[i][1][k]); col=col.map(v=>v/(hi-lo));
+  const gy=(col[0]+col[1]+col[2])/3, hc=col.map(v=>Math.min(255,v*.82+gy*.18));   // a touch less saturated: the room light is warm
+  const hi5=HAIRC.findIndex(h=>h[0]==='Photo');
+  if (hi5<0){ HAIRC.push(['Photo',hc]); O['HAIR COLOR'].v.push('Photo'); } else HAIRC[hi5][1]=hc;
+  O['HAIR COLOR'].i=O['HAIR COLOR'].v.indexOf('Photo');
+
+  // fringe: is the forehead covered, and how far down?
+  const low=frac(-.45,.45,16.2,16.5), up=frac(-.45,.45,16.55,16.9);
+  const fringe=low>.5?'Full':up>.5?'Short':'None';
+  O.FRINGE.i=O.FRINGE.v.indexOf(fringe);
+
+  // length: lowest point the hair reaches beside the face/neck
+  let lowest=16, gap=0, hitEdge=false;
+  for (let y=16;y>=10;y-=.1){
+    let h=0,c=0;
+    for (const s of [-1,1]) for (let i=0;i<8;i++){ const v=at(s*(1.15+i*.13),y); if (v<0){ hitEdge=true; continue; } c++; h+=v; }
+    if (c && h>=2){ lowest=y; gap=0; } else if ((gap+=.1)>.5) break;
+  }
+  // shape of the hair mass: how wide around the temples, how high above the head
+  const reach=(y,s)=>{ let last=0; for (let x=0;x<=3;x+=.05){ const v=at(s*x,y); if (v===1) last=x; else if (v<0) break; } return last; };
+  const half=y=>(reach(y,-1)+reach(y,1))/2;
+  let topY=17; for (let y=17;y<=20;y+=.05){ let h=0; for (let x=-.6;x<=.6;x+=.1) h+=at(x,y)===1; if (h>=1) topY=y; }
+  const vol=Math.max(half(16.3),half(16.9),half(17.4))/1.15;                // 1 = hugs the head
+  const sides=frac(1.05,1.45,15.4,16.1,6,6)*.5+frac(-1.45,-1.05,15.4,16.1,6,6)*.5;  // hair over the ears?
+  const topW=half(topY-.25), crownW=half(17.4);
+
+  // texture: straight hair has long parallel strands (strongly aligned edges); curls don't.
+  // Sample the photo on a grid in head units so the result doesn't depend on photo size.
+  const st=.02, G=[], gw=Math.round(5/st), gh=Math.round(7/st);
+  const toPx=(x,y)=>{ const a=x/K, b=(15.92-y)/K; return [mid[0]+u[0]*a+n[0]*b, mid[1]+u[1]*a+n[1]*b]; };
+  for (let j=0;j<gh;j++) for (let i=0;i<gw;i++){ const x=-2.5+i*st, y=19-j*st;
+    if (at(x,y)!==1){ G.push(-1); continue; } const p=toPx(x,y), c=photoPx(p[0],p[1]); G.push(c?.3*c[0]+.59*c[1]+.11*c[2]:-1); }
+  let cohSum=0, wSum=0, eSum=0, nB=0; const B=10, nbx=Math.floor(gw/B), ori=new Map();
+  for (let by=1;by<gh/B-1;by++) for (let bx=1;bx<gw/B-1;bx++){
+    let jxx=0,jyy=0,jxy=0,cnt=0,lum=0;
+    for (let j=by*B;j<by*B+B;j++) for (let i=bx*B;i<bx*B+B;i++){
+      const c=G[j*gw+i], l=G[j*gw+i-1], r=G[j*gw+i+1], up=G[(j-1)*gw+i], dn=G[(j+1)*gw+i];
+      if (c<0||l<0||r<0||up<0||dn<0) continue;
+      const gx=(r-l)/2, gy=(dn-up)/2; jxx+=gx*gx; jyy+=gy*gy; jxy+=gx*gy; cnt++; lum+=c; }
+    if (cnt<B*B*.8) continue;
+    const tr=jxx+jyy; if (tr/cnt<2) continue;                                  // flat block: no strand detail
+    const coh=Math.sqrt((jxx-jyy)**2+4*jxy*jxy)/tr, w=Math.sqrt(tr/cnt);
+    cohSum+=coh*w; wSum+=w; eSum+=tr/cnt/((lum/cnt)+20); nB++;
+    if (coh>.3){ const th2=Math.atan2(2*jxy,jxx-jyy); ori.set(by*nbx+bx,[Math.cos(th2),Math.sin(th2)]); } }
+  // waves: strands stay parallel but their direction swings from one patch to the next one down
+  let agree=0, pairs=0;
+  for (const [k,[c1,s1]] of ori){ for (const k2 of [k+nbx,k+2*nbx]){ const o2=ori.get(k2); if (o2){ agree+=c1*o2[0]+s1*o2[1]; pairs++; } } }
+  const steady=pairs>4?agree/pairs:1;
+  const coh=wSum?cohSum/wSum:.5;
+  let tx=coh>.42?(steady<WAVY_STEADY?'Wavy':'Straight'):coh>.31?'Wavy':coh>.22?'Curly':'Coily';
+  if (nB<6) tx='Straight';                                                   // too little detail to tell
+  if (vol>1.45 && tx==='Straight') tx='Wavy';                                // big volume is rarely poker-straight
+  O.TEXTURE.i=O.TEXTURE.v.indexOf(tx);
+
+  // style
+  let style=lowest>15.1?'Crop':lowest>13.5?'Bob':'Long', note='';
+  if (vol>1.42 && lowest>13.5){ style='Afro'; AFRO.w=Math.max(.85,Math.min(1.15,vol/1.72)); AFRO.low=lowest; }
+  else if (vol<1.3 && topY>18.05 && topW<.7*crownW && topW>.15) { style='Bun'; }
+  else if (style==='Crop' && sides<.2 && vol<1.12){ style=topY<17.6?'Buzz':'Ponytail'; if (style==='Ponytail') note=' (or very short)'; }
+  O.HAIR.i=O.HAIR.v.indexOf(style);
+  if (style==='Afro'||style==='Buzz') O.FRINGE.i=O.FRINGE.v.indexOf('None');
+  const lenWord={Crop:'short',Bob:'bob-length',Long:'long',Buzz:'buzzed',Ponytail:'tied back',Bun:'in a bun',Afro:'afro'}[style]+(hitEdge&&style==='Long'?'+':'')+note;
+  hairMsg=`Hair: ${hairName(col)}, ${tx.toLowerCase()}, ${lenWord}`+(style==='Afro'||style==='Buzz'||fringe==='None'?'':fringe==='Full'?', fringe':', short fringe');
+  HAIRDBG={coh:+coh.toFixed(3),steady:+steady.toFixed(3),blocks:nB,vol:+vol.toFixed(2),topY:+topY.toFixed(2),topW:+topW.toFixed(2),crownW:+crownW.toFixed(2),sides:+sides.toFixed(2),lowest:+lowest.toFixed(2)};
+}
+
+// MediaPipe face-mesh landmark indices
+const LM={oval:[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109],
+  chin:152, forehead:10, noseTip:1, nostrils:[48,64,98,129,278,294,327,358], lipTop:0, lipIn1:13, lipIn2:14, lipBot:17,
+  mouthL:61, mouthR:291, browA:[70,63,105,66,107], browB:[336,296,334,293,300], irisA:[468,469,470,471,472], irisB:[473,474,475,476,477]};
+const near=(c,list)=>{ let bi=0,bd=1e9; list.forEach((v,i)=>{ if (!v) return; const d=(c[0]-v[0])**2+(c[1]-v[1])**2+(c[2]-v[2])**2; if (d<bd){ bd=d; bi=i; } }); return bi; };
+function photoPx(x,y){ const ix=Math.round(x), iy=Math.round(y); if (ix<0||iy<0||ix>=PHOTO.w||iy>=PHOTO.h) return null; const i=(iy*PHOTO.w+ix)*4; return [PHOTO.d[i],PHOTO.d[i+1],PHOTO.d[i+2]]; }
+function avgPx(x,y,r){ let s=[0,0,0],n=0; for (let i=-r;i<=r;i++) for (let j=-r;j<=r;j++){ const c=photoPx(x+i,y+j); if (c){ s=s.map((v,k)=>v+c[k]); n++; } } return n?s.map(v=>v/n):null; }
+
+function applyLandmarks(P){
+  const has=P.length>477;
+  const ctr=ids=>{ let x=0,y=0; for (const i of ids){ x+=P[i][0]; y+=P[i][1]; } return [x/ids.length,y/ids.length]; };
+  let e1=has?P[468]:ctr([33,133]), e2=has?P[473]:ctr([362,263]);
+  if (e1[0]>e2[0]) [e1,e2]=[e2,e1];
+
+  // 1. auto-align: snap the eyes onto the guide (same as clicking them)
+  fitEyes(e1,e2);
+
+  // 2. a head frame: origin between the eyes, x along the eye line, in head units
+  const mid=[(e1[0]+e2[0])/2,(e1[1]+e2[1])/2], dv=[e2[0]-e1[0],e2[1]-e1[1]], iod=Math.hypot(...dv);
+  const u=[dv[0]/iod,dv[1]/iod], n=[-u[1],u[0]], K=2*EX/iod;
+  const Hd=i=>{ const v=[P[i][0]-mid[0],P[i][1]-mid[1]]; return [(v[0]*u[0]+v[1]*u[1])*K, 15.92-(v[0]*n[0]+v[1]*n[1])*K]; };
+
+  // 3. fit the head: real chin / mouth / nose heights, and the jaw & cheek widths
+  const noseA=Math.min(15.75,Math.max(15.1,Hd(LM.noseTip)[1]));
+  const mouthA=Math.min(noseA-.2,Math.max(14.4,(Hd(LM.lipIn1)[1]+Hd(LM.lipIn2)[1])/2));
+  const chinA=Math.min(mouthA-.35,Math.max(13.5,Hd(LM.chin)[1]));
+  FIT={map:[[14.3,chinA],[14.92,mouthA],[15.42,noseA],[15.92,15.92]]};
+  const C=LM.oval.map(Hd);
+  const halfW=y=>{ const xs=[]; for (let i=0;i<C.length;i++){ const a=C[i], b=C[(i+1)%C.length];
+    if ((a[1]-y)*(b[1]-y)<=0 && a[1]!==b[1]) xs.push(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])); }
+    return xs.length>1 ? (Math.max(...xs)-Math.min(...xs))/2 : null; };
+  const ov=HEADS.Oval;
+  HEADS.Fitted=ov.map(([yc,rx,rz,z],i)=>{
+    const ya=yAct('Fitted',yc);
+    let w=halfW(i===0?ya+.18:ya);
+    if (w===null) w=rx;
+    if (i===0) w=Math.min(.9,Math.max(.3,w*.8));                // chin tip
+    else if (yc>=16.4) w=Math.max(w,rx*.92);                    // forehead: the outline curves in early
+    w=Math.min(1.35,Math.max(.35,w));
+    return [yc,w,rz*Math.min(1.12,Math.max(.9,w/rx)),z];
+  });
+  // fix the crown rings now that the forehead ring exists
+  for (const i of [7,8]) HEADS.Fitted[i][1]=ov[i][1]*Math.min(1.15,Math.max(.9,HEADS.Fitted[6][1]/ov[6][1]));
+  O['FACE SHAPE'].i=O['FACE SHAPE'].v.indexOf('Fitted');
+
+  // 4. name the shape (for the summary and for the drawn-face presets)
+  const cheek=(halfW(15.6)||1)*2, jaw=(halfW(chinA+(mouthA-chinA)*.45)||.8)*2, len=Hd(LM.forehead)[1]-chinA;
+  const ratio=len/cheek, jr=jaw/cheek;
+  const label=ratio>1.5?'long':jr>.86?'angular':ratio<1.25?'round':'oval';
+
+  // 5. suggestions for the drawn-face options (used if FACE is switched back to Drawn)
+  const xs=LM.nostrils.map(i=>Hd(i)[0]), noseW=(Math.max(...xs)-Math.min(...xs))/(2*EX);
+  O.NOSE.i=O.NOSE.v.indexOf(noseW>.66?'Wide':noseW<.5?'Small':'Straight');
+  const lipH=Hd(LM.lipTop)[1]-Hd(LM.lipBot)[1], lipW=Hd(LM.mouthR)[0]-Hd(LM.mouthL)[0], lr=lipH/Math.max(.1,lipW);
+  O.LIPS.i=O.LIPS.v.indexOf(lr>.45?'Full':lr<.28?'Thin':'Neutral');
+  const arch=ids=>{ const p=ids.map(Hd), a=p[0], b=p[p.length-1], L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    return Math.max(...p.map(q=>((b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]))/L))/L; };
+  const ar=(Math.abs(arch(LM.browA))+Math.abs(arch(LM.browB)))/2;
+  O.BROWS.i=O.BROWS.v.indexOf(ar>.09?'Arched':'Straight');
+  // eye colour: average the iris ring, skipping the pupil and glints
+  let eyeName='';
+  if (has){
+    let s=[0,0,0], cnt=0;
+    for (const ids of [LM.irisA,LM.irisB]){
+      const c=P[ids[0]], r=ids.slice(1).reduce((m,i)=>m+Math.hypot(P[i][0]-c[0],P[i][1]-c[1]),0)/4;
+      for (let a=0;a<TAU;a+=TAU/24) for (const f of [.5,.7]){ const px=photoPx(c[0]+Math.cos(a)*r*f,c[1]+Math.sin(a)*r*f);
+        if (px){ const l=.3*px[0]+.59*px[1]+.11*px[2]; if (l>25&&l<200){ s=s.map((v,k)=>v+px[k]); cnt++; } } }
+    }
+    if (cnt){ const ec=s.map(v=>v/cnt); O['EYE COLOR'].i=near(ec,EYEC.map(e=>e[1])); eyeName=EYEC[O['EYE COLOR'].i][0].toLowerCase(); }
+  }
+  // lip colour
+  const lp=avgPx((P[LM.lipIn2][0]+P[LM.lipBot][0])/2,(P[LM.lipIn2][1]+P[LM.lipBot][1])/2,2);
+  if (lp){ SKINS[5]=photoSkin(); O.SKIN.i=5; O['LIP COLOR'].i=near(lp,LIPC.map((_,i)=>lipColor(i))); }
+
+  detectMsg=`Found: ${label} face`+(eyeName?`, ${eyeName} eyes`:'');
+  return {mid,u,n,K};
+}
+const toCanvas=e=>{ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; };
+cv.addEventListener('mousedown',e=>{ if (!aligning) return; const [x,y]=toCanvas(e);
+  if (x>=PBOX.x&&x<=PBOX.x+PBOX.w&&y>=PBOX.y&&y<=PBOX.y+PBOX.h){ drag=[x,y]; clickStart=[x,y]; e.preventDefault(); } });
+addEventListener('mousemove',e=>{ if (!drag) return; const [x,y]=toCanvas(e);
+  if (clickStart && Math.hypot(x-clickStart[0],y-clickStart[1])<4) return;   // still a click, not a drag
+  clickStart=null; PHOTO.cx+=x-drag[0]; PHOTO.cy+=y-drag[1]; drag=[x,y]; faceDirty=true; });
+addEventListener('mouseup',e=>{ if (aligning && clickStart) eyeClick(toCanvas(e)); drag=null; clickStart=null; });
+cv.addEventListener('wheel',e=>{ if (!aligning) return; e.preventDefault();
+  const [x,y]=toCanvas(e), k=Math.exp(-e.deltaY*0.0015);
+  PHOTO.cx=x+(PHOTO.cx-x)*k; PHOTO.cy=y+(PHOTO.cy-y)*k; PHOTO.s*=k; faceDirty=true; },{passive:false});
+cv.addEventListener('dragover',e=>e.preventDefault());
+cv.addEventListener('drop',e=>{ e.preventDefault(); loadPhoto(e.dataTransfer.files[0]); });
+fileIn.addEventListener('change',()=>loadPhoto(fileIn.files[0]));
+document.getElementById('up').addEventListener('click',openPicker);
+document.getElementById('dv').addEventListener('click',()=>{ setView(view==='data'?'edit':'data'); cv.focus(); });
+document.getElementById('pk').addEventListener('click',()=>{ if (view!=='data') setView('data'); if (pickOpen) closePick(); else openPick(); cv.focus(); });
+
+function drawUI(t){
+  if (view==='data') return drawData(t);
+  const vg=ctx.createRadialGradient(330,250,170,330,250,470); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.75)');
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+
+  // vertical title
+  ctx.fillStyle='rgba(10,12,18,.85)'; ctx.fillRect(0,0,44,H); ctx.fillStyle='#7d8aa6'; ctx.fillRect(44,0,2,H);
+  ctx.save(); ctx.translate(34,430); ctx.rotate(-Math.PI/2);
+  ctx.font=`italic 900 34px ${HF}`; ctx.textAlign='left'; ctx.lineJoin='round'; ctx.lineWidth=6; ctx.strokeStyle='#1a0e04'; ctx.strokeText('EDIT YOU',0,0);
+  const tg=ctx.createLinearGradient(0,-28,0,0); tg.addColorStop(0,'#ffe070'); tg.addColorStop(1,'#f07018'); ctx.fillStyle=tg; ctx.fillText('EDIT YOU',0,0);
+  ctx.restore();
+
+  // header
+  chamfer(58,14,214,32,10); ctx.fillStyle='rgba(20,24,36,.9)'; ctx.fill(); ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=2; ctx.stroke();
+  ctx.save(); ctx.translate(78,30); ctx.rotate(t*2); ctx.fillStyle='#e03018'; ctx.fillRect(-6,-6,12,12); ctx.restore();
+  T(level===null?'EDIT AVATAR':CATS[level].k,96,38,`italic 900 17px ${HF}`,'#e8402a');
+
+  // list (or the photo alignment panel)
+  if (aligning) drawAlign(t); else {
+  panel(58,58,214,290);
+  const list=rows();
+  list.forEach((o,k)=>{
+    const y=84+k*27, on=k===sel;
+    if (on){ const g=ctx.createLinearGradient(66,0,264,0); g.addColorStop(0,'rgba(240,120,20,.55)'); g.addColorStop(1,'rgba(240,120,20,0)'); ctx.fillStyle=g; ctx.fillRect(66,y-15,198,22); }
+    if (o.k==='DONE'||o.k==='BACK'){ T(o.k,165,y,`italic bold 14px ${UF}`,on?'#fff':'#c8ccd8','center'); }
+    else if (o.action){
+      const off=o.action==='align'&&!PHOTO;
+      T(o.k,92,y,`bold 12px ${UF}`,off?'#4a5268':on?'#fff':'#c8ccd8');
+      T(o.action==='upload'?(PHOTO?'replace':'browse'):(off?'no photo':'adjust'),256,y,`italic bold 12px ${UF}`,off?'#4a5268':on?'#ffc040':'#8a96b0','right');
+    }
+    else if (usingPhoto() && PHOTO_FEATS.has(o.k)){
+      T(o.k,92,y,`bold 12px ${UF}`,'#4a5268'); T('from photo',256,y,`italic bold 12px ${UF}`,'#4a5268','right');
+    }
+    else if (o.items){
+      T(o.k+' OPTIONS',92,y,`bold 12px ${UF}`,on?'#fff':'#c8ccd8');
+      tri(256,y-4,1,on?'#ffc040':'#5a6680');
+    } else {
+      T(o.k,92,y,`bold 12px ${UF}`,on?'#fff':'#c8ccd8');
+      const val=o.v[o.i]; let vx=on?246:256;
+      if (o.sw){ ctx.fillStyle=rgb(o.sw(o.i)); ctx.fillRect(vx-12,y-10,12,10); ctx.strokeStyle='#ddd'; ctx.lineWidth=1; ctx.strokeRect(vx-11.5,y-9.5,11,9); vx-=18; }
+      T(val,vx,y,`italic bold 12px ${UF}`,on?'#ffc040':'#8a96b0','right');
+      if (on){ ctx.font=`italic bold 12px ${UF}`; const vw=ctx.measureText(val).width; tri(vx-vw-9,y-4,-1,'#ffc040'); tri(258,y-4,1,'#ffc040'); }
+    }
+    if (on){ ctx.save(); ctx.translate(78,y-4); ctx.scale(Math.cos(t*5),1); ctx.fillStyle='#f07018'; ctx.beginPath(); ctx.moveTo(0,-7); ctx.lineTo(6,0); ctx.lineTo(0,7); ctx.lineTo(-6,0); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  });
+  }
+
+  // profile (hidden while lining up a photo)
+  if (!aligning){
+  panel(58,368,214,76,'PROFILE');
+  ctx.fillStyle='#f07018'; ctx.fillRect(66,378,3,26);
+  ctx.font=`12px ${UF}`; ctx.fillStyle='#e0e2ea'; ctx.textAlign='left';
+  { let line='', y=388; for (const w of BIO.split(' ')){ const tt=line?line+' '+w:w; if (ctx.measureText(tt).width>186&&line){ ctx.fillText(line,76,y); y+=15; line=w; if (y>436) break; } else line=tt; } if (line&&y<=436) ctx.fillText(line,76,y); }
+  }
+
+  // rotate chevrons (body view only)
+  if (zoom<0.2){ const pa=(0.55+0.45*Math.abs(Math.sin(t*3)))*(1-zoom*5); chevron(296,190,-1,held.has('a')?1:pa); chevron(440,190,1,held.has('d')?1:pa); }
+
+  // portrait
+  panel(480,14,138,140);
+  ctx.imageSmoothingEnabled=false; ctx.drawImage(po,489,22,120,120);
+  ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=2; ctx.strokeRect(489,22,120,120);
+  T('YOU',549,172,`italic 900 16px ${HF}`,'#ffc040','center');
+  T('local profile · offline',549,188,`10px ${UF}`,'#8a96b0','center');
+
+  // who knows you
+  panel(450,204,168,170,'WHO KNOWS YOU');
+  const dotC=k=>['#e8d040','#e8b030','#e89028','#e87020','#e05018','#d83018','#c81810','#b80808'][k];
+  SOURCES.forEach(([n,v],r)=>{
+    const y=234+r*22;
+    T(n,522,y,`italic bold 10px ${UF}`,'#ffc040','right');
+    for (let k=0;k<8;k++){ ctx.fillStyle=k<v?dotC(k):'#2a3040'; ctx.beginPath(); ctx.arc(532+k*10.5,y-4,4,0,TAU); ctx.fill();
+      if (k<v){ ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(531+k*10.5,y-7,2,2); } }
+  });
+  T(STATLINE,534,360,`10px ${UF}`,'#8a96b0','center');
+
+  // control bar
+  ctx.fillStyle='rgba(8,10,16,.92)'; ctx.fillRect(46,452,W-46,28); ctx.fillStyle='#7d8aa6'; ctx.fillRect(46,452,W-46,1);
+  const items=[['↑↓','SELECT','#c8ccd8'],['←→','CHANGE','#c8ccd8'],['A','','#58b048'],['D','ROTATE','#58b048'],['↵','OPEN','#e04030'],['ESC','BACK','#4870d8']];
+  let x=60;
+  for (const [k,l,c] of items){
+    ctx.font=`bold 11px ${UF}`; const kw=Math.max(18,ctx.measureText(k).width+10);
+    ctx.fillStyle=c; ctx.beginPath(); ctx.roundRect(x,458,kw,16,8); ctx.fill();
+    T(k,x+kw/2,470,`bold 11px ${UF}`,'#111','center',null); x+=kw+5;
+    if (l){ T(l,x,471,`italic 900 12px ${HF}`,'#f0b040','left','rgba(0,0,0,.9)'); ctx.font=`italic 900 12px ${HF}`; x+=ctx.measureText(l).width+16; }
+  }
+
+  if (now<toast){ chamfer(250,210,180,44,10); ctx.fillStyle='rgba(20,24,36,.95)'; ctx.fill(); ctx.strokeStyle='#f07018'; ctx.lineWidth=2; ctx.stroke();
+    T('AVATAR SAVED',340,239,`italic 900 16px ${HF}`,'#ffc040','center'); }
+}
+
+// ================= YOUR DATA: insight cards around the avatar =================
+// Cards come from the local analyzers (see serve.mjs / analyzers/). Each card names a point on the body
+// ("anchor"); a line joins the card to that point as the avatar turns.
+let view='edit', DATA=null, dataErr='', dataBusy=false, focusI=0, focusT=0, page=0, srcOpen=false, srcSel=0, srcMsg='';
+const verdict=new Map();                                  // card -> true/false, "is this you?"
+const cardKey=c=>c.source+'|'+c.title;
+// Which cards go around the avatar: chosen in the card picker (C). Remembered in this browser only.
+const hidden=new Set((()=>{ try { return JSON.parse(localStorage.getItem('avatar.hidden')||'[]'); } catch { return []; } })());
+const saveHidden=()=>{ try { localStorage.setItem('avatar.hidden',JSON.stringify([...hidden])); } catch {} };
+const shown=()=>DATA?DATA.cards.filter(c=>!hidden.has(cardKey(c))):[];
+let pickOpen=false, pickI=0, pickVis=0, pickX=0, pickDrag=null;
+const PICK_GAP=170;                                       // pixels between cards in the picker
+function openPick(){ if (!DATA?.cards.length) return; const c=pageCards()[focusI]; pickI=Math.max(0,c?DATA.cards.indexOf(c):0); pickVis=pickI; pickX=0; pickOpen=true; srcOpen=false; cv.style.touchAction='none'; }
+function closePick(){ pickOpen=false; pickDrag=null; pickX=0; cv.style.touchAction='';
+  page=Math.min(page,Math.max(0,pages()-1)); focusI=Math.min(focusI,Math.max(0,pageCards().length-1)); shownPage=-1; focusT=now; }
+function togglePick(i){ const c=DATA?.cards[i]; if (!c) return; const k=cardKey(c); if (hidden.has(k)) hidden.delete(k); else hidden.add(k); saveHidden(); }
+function drawPicker(t){
+  const all=DATA?.cards||[];
+  ctx.fillStyle='rgba(4,6,12,.94)'; ctx.fillRect(46,0,W-46,452);
+  T('CHOOSE YOUR CARDS',343,38,`italic 900 20px ${HF}`,'#ffc040','center');
+  T(`${shown().length} of ${all.length} cards shown around you`,343,56,`bold 11px ${UF}`,'#c8ccd8','center');
+  if (!all.length) return;
+  pickVis+=(pickI-pickVis)*.2; if (Math.abs(pickI-pickVis)<.002) pickVis=pickI;
+  const off=pickVis-pickX/PICK_GAP, list=[];
+  for (let d=-3;d<=3;d++){ const i=Math.round(off)+d; if (i>=0 && i<all.length) list.push([i,i-off]); }
+  list.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));                  // far cards first, the middle one on top
+  for (const [i,rel] of list){
+    const c=all[i], k=Math.min(1,Math.abs(rel)), s=1.5-.62*k, a=1-.45*Math.min(1.6,Math.abs(rel))/1.6, off=hidden.has(cardKey(c));
+    ctx.save(); ctx.globalAlpha=Math.max(0,a); ctx.translate(343+rel*PICK_GAP,222+k*14); ctx.rotate(rel*.09); ctx.scale(s,s);
+    card(c,-CW/2,-CH/2,Math.abs(rel)<.5,t,CW,CH);
+    if (off){ chamfer(-CW/2,-CH/2,CW,CH,10); ctx.fillStyle='rgba(6,8,14,.62)'; ctx.fill();
+      ctx.save(); ctx.rotate(-.18); ctx.strokeStyle='#ff5040'; ctx.lineWidth=2; ctx.strokeRect(-40,-11,80,22); T('HIDDEN',0,6,`italic 900 15px ${HF}`,'#ff5040','center',null); ctx.restore(); }
+    else { ctx.fillStyle='#58b048'; ctx.beginPath(); ctx.arc(CW/2-10,CH/2-10,7,0,TAU); ctx.fill(); T('✓',CW/2-10,CH/2-6,`bold 10px ${UF}`,'#fff','center',null); }
+    ctx.restore();
+  }
+  // what the middle card says, and where you are in the deck
+  const c=all[pickI]; if (c){ wrapT(c.say,96,350,494,14,`bold 12px ${UF}`,'#fff',3);
+    T(`CARD ${pickI+1} / ${all.length}`,343,412,`italic 900 12px ${HF}`,'#8a96b0','center');
+    T(hidden.has(cardKey(c))?'HIDDEN · tap or ↵ to show it':'SHOWN · tap or ↵ to hide it',343,430,`italic 900 12px ${HF}`,hidden.has(cardKey(c))?'#ff8060':'#80e070','center'); }
+  // dots: one per card, so you can see how far through the deck you are
+  const n=all.length, dw=Math.min(6,440/n); for (let i=0;i<n;i++){ ctx.fillStyle=i===pickI?'#ffc040':hidden.has(cardKey(all[i]))?'#3a4058':all[i].color; ctx.fillRect(343-n*dw/2+i*dw,440,Math.max(1,dw-1),4); }
+}
+function pickKey(k){
+  const n=DATA?.cards.length||0;
+  if (k==='arrowleft'||k==='arrowup') pickI=Math.max(0,pickI-1);
+  else if (k==='arrowright'||k==='arrowdown') pickI=Math.min(n-1,pickI+1);
+  else if (k==='enter'||k===' ') togglePick(pickI);
+  else if (k==='a'){ hidden.clear(); saveHidden(); }                           // show all
+  else if (k==='h'){ for (const c of DATA.cards) hidden.add(cardKey(c)); saveHidden(); }   // hide all, then pick a few
+  else if (k==='escape'||k==='c'||k==='tab'||k==='backspace') closePick();
+  else return false;
+  return true;
+}
+// swipe (mouse or touch), tap to show/hide the middle card, tap a side card to jump to it, wheel to scroll
+cv.addEventListener('pointerdown',e=>{ if (!pickOpen) return; pickDrag={x:toCanvas(e)[0],y:toCanvas(e)[1],moved:false}; cv.setPointerCapture?.(e.pointerId); });
+cv.addEventListener('pointermove',e=>{ if (!pickDrag) return; pickX=toCanvas(e)[0]-pickDrag.x; if (Math.abs(pickX)>6) pickDrag.moved=true; });
+cv.addEventListener('pointerup',e=>{ if (!pickDrag) return; const n=DATA.cards.length, d=pickDrag; pickDrag=null;
+  if (d.moved){ const flick=Math.abs(pickX)>40&&Math.abs(pickX)<PICK_GAP/2?-Math.sign(pickX):0;
+    pickVis-=pickX/PICK_GAP; pickX=0; pickI=Math.max(0,Math.min(n-1,Math.round(pickVis)+flick)); return; }
+  pickX=0; if (d.y<80||d.y>400) return;
+  const rel=Math.round((d.x-343)/PICK_GAP); if (rel===0) togglePick(pickI); else pickI=Math.max(0,Math.min(n-1,pickI+rel)); });
+let wheelAcc=0;
+cv.addEventListener('wheel',e=>{ if (!pickOpen) return; e.preventDefault(); wheelAcc+=e.deltaX||e.deltaY;
+  if (Math.abs(wheelAcc)>60){ pickKey(wheelAcc>0?'arrowright':'arrowleft'); wheelAcc=0; } },{passive:false});
+// 4 cards each side, scattered rather than in columns: each slot is a centre, a tilt (degrees) and a size.
+// Indexes 0-3 are the left side top to bottom, 4-7 the right side. Every other card's headline floats
+// around the avatar ("data vomit").
+const ROWS=4, PER=ROWS*2, CW=178, CH=86, CS=.92;          // CS: resting scale; the picked card grows
+const SLOTS=[[150,100,-3,186,90],[198,196,2.5,170,86],[128,290,-1.5,176,90],[192,372,3,168,80],
+             [536,98,2.5,190,90],[488,192,-2.5,172,86],[552,286,1.5,176,90],[486,370,-3,170,80]];
+let shownPage=-1, pageT=0;
+// where card i is drawn right now: flies out of the avatar when the page changes, then bobs gently
+function cardPose(i,t){
+  const [sx,sy,tilt,w,h]=SLOTS[i], on=i===focusI;
+  const p=Math.max(0,Math.min(1,(t-pageT-i*.055)/.42)), e=p<1?1+2.7*Math.pow(p-1,3)+1.7*Math.pow(p-1,2):1;   // ease out, slight overshoot
+  const bob=Math.sin(t*1.1+i*1.7)*2.2, cx=343+(sx-343)*e, cy=230+(sy+bob-230)*e;
+  const s=(on?1.04:CS)*(.35+.65*e), a=(tilt+Math.sin(t*.8+i)*.6)*(on?.4:1)*Math.PI/180;
+  return {cx,cy,w,h,s,a,p};
+}
+const ANCH={head:headPt([0,17.7,-.3]), eyes:headPt([0,15.95,-1.1]), earL:headPt([-1.12,15.8,.1]), earR:headPt([1.12,15.8,.1]), chest:[0,12,-1.2],
+  handL:[-3.2,7.9,-.2], handR:[3.2,7.9,-.2], legs:[0,5,-.9], feet:[0,.6,-1.4]};
+function api(p,o={}){ return fetch(p,{...o,headers:{'X-Avatar':'1','Content-Type':'application/json'}}).then(async r=>{
+  const j=await r.json().catch(()=>({})); if (!r.ok) throw Object.assign(new Error(j.error||'HTTP '+r.status),{status:r.status}); return j; }); }
+const pages=()=>Math.ceil(shown().length/PER);
+const pageCards=()=>shown().slice(page*PER,page*PER+PER);
+async function loadData(refresh){
+  if (!location.protocol.startsWith('http')){ dataErr='Open the app with Start Avatar.cmd to read your data.'; BOOT=null; return; }
+  if (refresh) bootStart(false);
+  dataBusy=true; PROG=null;
+  const poll=setInterval(()=>api('/api/progress').then(p=>{ if (dataBusy) PROG=p; }).catch(()=>{}),150);
+  try{ DATA=await api('/api/insights'+(refresh?'?refresh=1':'')); dataErr=''; }
+  catch(e){ dataErr='Could not reach the local server.'; }
+  clearInterval(poll); dataBusy=false; bootDone();
+  page=Math.min(page,Math.max(0,pages()-1)); focusI=Math.min(focusI,Math.max(0,pageCards().length-1)); focusT=now;
+  refreshSide(); renderSourceButtons();
+}
+// side panels in the editor: "who knows you" meters and the bio, from real data
+function refreshSide(){
+  if (!DATA) return;
+  const by=new Map(DATA.sources.map(s=>[s.name.toUpperCase(),s]));
+  // the six sources that know the most (all of them score 0 until data is added)
+  SOURCES=DATA.sources.map(s=>s.name.toUpperCase()).map(n=>{ const s=by.get(n); if (!s||!s.records) return [n,0];
+    const nc=DATA.cards.filter(c=>c.source.toUpperCase()===n).length; return [n,Math.max(1,Math.min(8,Math.round(Math.log10(s.records+1)*1.2+nc*.6)))]; })
+    .sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const on=DATA.sources.filter(s=>s.status==='ready').length;
+  STATLINE=on?`${DATA.records.toLocaleString('en-US')} records · ${on} source${on>1?'s':''}`:'no data connected yet';
+  BIO=DATA.bio.length?DATA.bio.join(' '):'No data connected yet. Press TAB to see YOUR DATA and add an export.';
+}
+async function chooseFolder(id){
+  const s=DATA?.sources.find(x=>x.id===id); srcMsg=`Choose your ${s?s.name:id} folder in the window that just opened…`;
+  try{
+    const r=await api(`/api/sources/${id}/pick`,{method:'POST'});
+    srcMsg=r.cancelled?'No folder chosen.':'Reading your data…';
+  }catch(e){
+    if (e.status===501){ const p=prompt(`Path to your ${s?s.name:id} export folder:`); if (!p){ srcMsg=''; return; }
+      try{ await api(`/api/sources/${id}/folder`,{method:'POST',body:JSON.stringify({path:p})}); }catch(e2){ srcMsg=e2.message; return; } }
+    else { srcMsg=e.message; return; }
+  }
+  await loadData(true); const s2=DATA?.sources.find(x=>x.id===id); if (s2) srcMsg=`${s2.name}: ${s2.message}.`;
+}
+async function useDropIn(id){ await api(`/api/sources/${id}/folder`,{method:'POST',body:JSON.stringify({path:null})}); await loadData(true); srcMsg='Back to the drop-in folder.'; }
+function project(p,rot){
+  const cam=mainCam(), ca=Math.cos(rot), sa=Math.sin(rot), cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const wx=p[0]*ca-p[2]*sa, wz=p[0]*sa+p[2]*ca, x=wx-cam.pos[0], y0=p[1]-cam.pos[1], z0=wz-cam.pos[2], y=y0*cp+z0*sp, z=z0*cp-y0*sp, k=W/LW;
+  return [(cam.cx+x*cam.f/z)*k,(cam.cy-y*cam.f/z)*k,wz];
+}
+function fitStart(s,w,font){ ctx.font=font; if (ctx.measureText(s).width<=w) return s; while (s.length>1 && ctx.measureText('…'+s).width>w) s=s.slice(1); return '…'+s; }
+function fit(s,w,font){ ctx.font=font; if (ctx.measureText(s).width<=w) return s; while (s.length>1 && ctx.measureText(s+'…').width>w) s=s.slice(0,-1); return s+'…'; }
+function wrapT(s,x,y,w,lh,font,fill,maxLines=3){ ctx.font=font; let line='', n=0;
+  for (const word of s.split(' ')){ const tt=line?line+' '+word:word; if (ctx.measureText(tt).width>w&&line){ if (++n>=maxLines){ T(fit(line+' '+word,w,font),x,y,font,fill,'left',null); return; } T(line,x,y,font,fill,'left',null); y+=lh; line=word; } else line=tt; }
+  if (line) T(line,x,y,font,fill,'left',null); }
+const fmtN=v=>v>=1e4?Math.round(v/1e3)+'k':v>=1e3?(v/1e3).toFixed(1)+'k':String(Math.round(v*10)/10);
+
+function chart(c,x,y,w,h){
+  const ACC='#ffc040', BAR='#7d8aa6', DIM='#8a96b0', FG='#e0e2ea';
+  if (c.type==='bars'){
+    const d=c.data.slice(0,5), n=d.length, mx=Math.max(1e-9,...d.map(v=>v[1])), slot=w/n, bw=Math.floor(slot*.6);
+    d.forEach(([l,v],i)=>{ const bx=Math.round(x+i*slot+(slot-bw)/2), bh=Math.max(1,Math.round((h-24)*v/mx));
+      ctx.fillStyle=i===0?ACC:BAR; ctx.fillRect(bx,y+h-12-bh,bw,bh);
+      T(fmtN(v),bx+bw/2,y+h-15-bh,`bold 9px ${UF}`,i===0?ACC:DIM,'center',null);
+      T(fit(l,slot-2,`9px ${UF}`),x+i*slot+slot/2,y+h-1,`9px ${UF}`,DIM,'center',null); });
+  } else if (c.type==='line'){
+    const d=c.data, mx=Math.max(1e-9,...d), n=d.length, px=i=>x+i*w/(n-1), py=v=>y+h-12-v/mx*(h-22);
+    ctx.beginPath(); ctx.moveTo(x,y+h-12); d.forEach((v,i)=>ctx.lineTo(px(i),py(v))); ctx.lineTo(x+w,y+h-12); ctx.closePath(); ctx.fillStyle='rgba(240,112,24,.28)'; ctx.fill();
+    ctx.beginPath(); d.forEach((v,i)=>ctx.lineTo(px(i),py(v))); ctx.strokeStyle=ACC; ctx.lineWidth=2; ctx.stroke();
+    if (c.mark!=null){ const mx2=px(c.mark), my=py(d[c.mark]), r=c.mark>15;
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(mx2,my,3,0,TAU); ctx.fill(); T(c.markLabel,mx2+(r?-6:6),Math.max(my+3,y+8),`bold 9px ${UF}`,'#fff',r?'right':'left',null); }
+    (c.xl||['12a','6a','12p','6p']).forEach((l,i,a)=>T(l,x+i*w/a.length,y+h-1,`9px ${UF}`,DIM,'left',null));
+  } else if (c.type==='list'){
+    c.data.slice(0,4).forEach((s,i)=>{ ctx.fillStyle=i<2?ACC:BAR; ctx.fillRect(x,y+3+i*11.5,4,4); T(fit(s,w-10,`11px ${UF}`),x+9,y+8+i*11.5,`11px ${UF}`,i<2?FG:DIM,'left',null); });
+  } else if (c.type==='fact'){
+    T(c.big,x,y+19,`italic 900 21px ${HF}`,ACC,'left',null); wrapT(c.small,x,y+32,w,11,`10px ${UF}`,FG,2);
+  }
+}
+function card(c,x,y,on,t,cw=CW,ch=CH){
+  // drop shadow, so cards read as loose panels floating in the room
+  chamfer(x+5,y+6,cw,ch,10); ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fill();
+  chamfer(x,y,cw,ch,10); const g=ctx.createLinearGradient(0,y,0,y+ch); g.addColorStop(0,'rgba(34,42,60,.95)'); g.addColorStop(1,'rgba(14,18,28,.96)');
+  ctx.fillStyle=g; ctx.fill(); ctx.lineWidth=on?2.5:1.5; ctx.strokeStyle=on?`rgba(255,192,64,${.65+.35*Math.abs(Math.sin(t*4))})`:'#56627e'; ctx.stroke();
+  ctx.fillStyle=c.color; ctx.fillRect(x+1,y+10,3,ch-20);                       // app colour down the edge
+  const tag=c.source.toUpperCase(); ctx.font=`italic bold 10px ${UF}`; const sw=ctx.measureText(tag).width+12;
+  ctx.fillStyle=c.color; ctx.fillRect(x+8,y+5,sw,12); T(tag,x+14,y+14.5,`italic bold 10px ${UF}`,'#111','left',null);
+  const v=verdict.get(cardKey(c)); if (v!==undefined) T(v?'ME':'NOT ME',x+cw-9,y+15,`italic 900 10px ${HF}`,v?'#80e070':'#ff6050','right',null);
+  T(fit(c.title,cw-16,`bold 12px ${UF}`),x+8,y+30,`bold 12px ${UF}`,on?'#fff':'#e0e2ea');
+  chart(c,x+8,y+35,cw-16,ch-39);
+}
+// a card at its pose: centred, tilted, scaled
+function poseCard(c,i,t){
+  const P=cardPose(i,t); if (P.p<=0) return;
+  ctx.save(); ctx.globalAlpha=Math.min(1,P.p*2); ctx.translate(P.cx,P.cy); ctx.rotate(P.a); ctx.scale(P.s,P.s);
+  card(c,-P.w/2,-P.h/2,i===focusI,t,P.w,P.h); ctx.restore();
+}
+// headline of a card in a few characters: "412", "Mitski 186", "3.9×"
+function headline(c){
+  if (c.big) return c.big;
+  if (c.type==='bars' && c.data[0]) return `${c.data[0][0]} ${fmtN(c.data[0][1])}`;
+  if (c.type==='list' && c.data[0]) return c.data[0];
+  if (c.type==='line') return `peak ${c.markLabel||''}`;
+  return c.title;
+}
+// every card not on this page drifts around the avatar as a little tag
+function drawSwarm(t,onPage){
+  const rest=shown().filter(c=>!onPage.includes(c)).slice(0,22);
+  rest.forEach((c,i)=>{
+    const a=i*2.39996+t*0.12*(i%2?1:-1), ry=(i*37%160)/160;
+    const y=74+ry*318+Math.sin(a*1.3)*10, side=Math.cos(a)<0?-1:1;
+    // keep the face clear: near the head, tags sit out to the sides
+    const x=343+Math.cos(a)*(62+(i*13%34));
+    const s=fit(`${headline(c)}`,96,`bold 9px ${UF}`); ctx.font=`bold 9px ${UF}`; const w=ctx.measureText(s).width+12;
+    // near the head, sit beside it rather than over the face
+    const [, hy]=project(ANCH.eyes,ang), nearHead=Math.abs(y-hy)<34;
+    const bx=nearHead ? (side<0 ? 343-30-w : 343+30) : Math.max(282,Math.min(406-w,x-w/2)), al=.38+.22*Math.sin(t*1.7+i);
+    ctx.globalAlpha=al; ctx.fillStyle='rgba(10,12,20,.85)'; ctx.beginPath(); ctx.roundRect(bx,y-8,w,13,6); ctx.fill();
+    ctx.fillStyle=c.color; ctx.fillRect(bx+3,y-5,3,7); T(s,bx+9,y+2,`bold 9px ${UF}`,'#e8e2d0','left',null); ctx.globalAlpha=1;
+  });
+}
+function drawData(t){
+  const vg=ctx.createRadialGradient(340,230,150,340,230,460); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.8)'); ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(10,12,18,.85)'; ctx.fillRect(0,0,44,H); ctx.fillStyle='#7d8aa6'; ctx.fillRect(44,0,2,H);
+  ctx.save(); ctx.translate(34,440); ctx.rotate(-Math.PI/2);
+  ctx.font=`italic 900 34px ${HF}`; ctx.textAlign='left'; ctx.lineJoin='round'; ctx.lineWidth=6; ctx.strokeStyle='#1a0e04'; ctx.strokeText('YOUR DATA',0,0);
+  const tg=ctx.createLinearGradient(0,-28,0,0); tg.addColorStop(0,'#ffe070'); tg.addColorStop(1,'#f07018'); ctx.fillStyle=tg; ctx.fillText('YOUR DATA',0,0); ctx.restore();
+
+  // header: question + score
+  chamfer(54,10,214,32,10); ctx.fillStyle='rgba(20,24,36,.9)'; ctx.fill(); ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=2; ctx.stroke();
+  ctx.save(); ctx.translate(74,26); ctx.rotate(t*2); ctx.fillStyle='#e03018'; ctx.fillRect(-6,-6,12,12); ctx.restore();
+  T('WHO KNOWS YOU?',92,33,`italic 900 16px ${HF}`,'#e8402a');
+  const vs=[...verdict.values()], yes=vs.filter(Boolean).length;
+  if (vs.length) T(`THEY GOT ${yes} OF ${vs.length} RIGHT`,632,28,`italic 900 13px ${HF}`,'#ffc040','right');
+  if (pages()>1) T(`PAGE ${page+1}/${pages()}  ·  Q / E`,632,44,`bold 10px ${UF}`,'#8a96b0','right');
+
+  const cards=pageCards();
+  if (!cards.length){
+    const allHidden=!dataBusy && DATA?.cards.length>0;
+    panel(54,60,214,344,dataBusy?'READING…':allHidden?'ALL CARDS HIDDEN':'NO DATA YET');
+    let y=88; const line=(s,c='#e0e2ea',f=`12px ${UF}`)=>{ wrapT(s,66,y,190,15,f,c,4); ctx.font=f; y+=Math.max(1,Math.ceil(ctx.measureText(s).width/185))*15+8; };
+    if (dataErr) line(dataErr,'#ff8060',`bold 12px ${UF}`);
+    else if (dataBusy) line('Reading your exports on this computer…','#ffc040',`bold 12px ${UF}`);
+    else if (allHidden) line(`You've hidden all ${DATA.cards.length} cards. Press C to choose which ones show.`,'#ffc040',`bold 12px ${UF}`);
+    else {
+      line('1. Download your data from Spotify, Instagram, Google, Uber or any of 12 apps. Press S to see how.');
+      line('2. Put the zip (or unzipped folder) in its drop-in folder: avatar / data / spotify, instagram, ...');
+      line('3. Or press S and choose the folder where you saved it.');
+      line('Nothing leaves this computer.','#8a96b0',`italic 11px ${UF}`);
+    }
+  } else {
+    const rot=ang;
+    if (page!==shownPage){ shownPage=page; pageT=t; }
+    drawSwarm(t,cards);
+    // lines first so cards sit on top; each starts at the card's edge nearest the avatar
+    cards.forEach((c,i)=>{
+      const P=cardPose(i,t); if (P.p<.6) return;
+      const on=i===focusI, half=P.w*P.s/2, ex=i<ROWS?P.cx+half*Math.cos(P.a):P.cx-half*Math.cos(P.a), ey=P.cy+(i<ROWS?1:-1)*half*Math.sin(P.a);
+      const [ax,ay,wz]=project(ANCH[c.anchor]||ANCH.chest,rot), behind=wz>.35;
+      ctx.setLineDash(behind?[4,4]:[]); ctx.strokeStyle=on?'#ffc040':behind?'rgba(125,138,166,.35)':'rgba(240,140,40,.55)'; ctx.lineWidth=on?2:1.5;
+      ctx.beginPath(); ctx.moveTo(ex,ey); ctx.bezierCurveTo((ex+ax)/2,ey,(ex+ax)/2,ay,ax,ay); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle=on?'#ffc040':'#f07018'; ctx.fillRect(ex-3,ey-3,6,6);
+      ctx.beginPath(); ctx.arc(ax,ay,on?5:3.5,0,TAU); ctx.fill(); if (on){ ctx.strokeStyle='#fff'; ctx.lineWidth=1.5; ctx.stroke(); }
+    });
+    // the picked card is drawn last, so it lifts above its neighbours
+    cards.forEach((c,i)=>{ if (i!==focusI) poseCard(c,i,t); }); if (cards[focusI]) poseCard(cards[focusI],focusI,t);
+    // what this card says, typed out
+    const c=cards[focusI];
+    if (c){ chamfer(54,414,578,32,8); ctx.fillStyle='rgba(14,18,28,.94)'; ctx.fill(); ctx.strokeStyle='#7d8aa6'; ctx.lineWidth=1.5; ctx.stroke();
+      const n=Math.floor((t-focusT)*70); ctx.font=`bold 12px ${UF}`;
+      if (ctx.measureText(c.say).width<=440) T(c.say.slice(0,n),64,435,`bold 12px ${UF}`,'#fff');
+      else wrapT(c.say.slice(0,n),64,427,446,12,`bold 11px ${UF}`,'#fff',2);   // long sentences get two lines
+      T('IS THIS YOU?  Y / N',622,435,`italic 900 11px ${HF}`,'#ffc040','right'); }
+  }
+  if (srcOpen) drawSources(t);
+  if (pickOpen) drawPicker(t);
+
+  // control bar
+  ctx.fillStyle='rgba(8,10,16,.92)'; ctx.fillRect(46,452,W-46,28); ctx.fillStyle='#7d8aa6'; ctx.fillRect(46,452,W-46,1);
+  const items=pickOpen?[['←→','SWIPE','#c8ccd8'],['↵','SHOW / HIDE','#e04030'],['A','SHOW ALL','#58b048'],['H','HIDE ALL','#f0b040'],['ESC','DONE','#4870d8']]
+             :srcOpen?[['↑↓','SELECT','#c8ccd8'],['↵','CHOOSE FOLDER','#e04030'],['R','DROP-IN','#58b048'],['F','RESCAN','#58b048'],['ESC','CLOSE','#4870d8']]
+                     :[['↑↓←→','PICK','#c8ccd8'],['Y','','#58b048'],['N','YOU?','#e04030'],['C','CARDS','#c070f0'],['S','SOURCES','#f0b040'],['F','SCAN','#58b048'],['TAB','EDIT','#4870d8']];
+  let x=60;
+  for (const [k,l,c] of items){
+    ctx.font=`bold 11px ${UF}`; const kw=Math.max(18,ctx.measureText(k).width+10);
+    ctx.fillStyle=c; ctx.beginPath(); ctx.roundRect(x,458,kw,16,8); ctx.fill(); T(k,x+kw/2,470,`bold 11px ${UF}`,'#111','center',null); x+=kw+5;
+    if (l){ T(l,x,471,`italic 900 12px ${HF}`,'#f0b040','left','rgba(0,0,0,.9)'); ctx.font=`italic 900 12px ${HF}`; x+=ctx.measureText(l).width+14; }
+  }
+}
+function drawSources(t){
+  // up to 6 sources: two lines each (name + folder). More: one line each, folder shown under the list
+  const S=DATA?.sources||[], tight=S.length>6, RH=tight?Math.floor(222/Math.max(1,S.length)):Math.min(62,Math.floor(232/Math.max(1,S.length)));
+  ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(46,0,W-46,452);
+  panel(120,58,446,350,'SOURCES');
+  T('Where your data comes from. All of it stays on this computer.',140,86,`italic 11px ${UF}`,'#8a96b0');
+  S.forEach((s,i)=>{
+    const y=96+i*RH, on=i===srcSel, ty=tight?y+RH-5:y+18;
+    if (on){ const g=ctx.createLinearGradient(130,0,556,0); g.addColorStop(0,'rgba(240,120,20,.45)'); g.addColorStop(1,'rgba(240,120,20,0)'); ctx.fillStyle=g; ctx.fillRect(130,y,416,tight?RH-1:RH-4); }
+    ctx.fillStyle=s.color; ctx.fillRect(140,ty-9,tight?8:10,tight?8:10);
+    T(s.name.toUpperCase(),156,ty,`italic 900 ${tight?12:14}px ${HF}`,on?'#fff':'#e0e2ea');
+    const ok=s.status==='ready';
+    T(ok?`${s.message} · ${s.records.toLocaleString('en-US')} records`:s.message,546,ty,`bold ${tight?10:11}px ${UF}`,ok?'#80e070':s.status==='error'||s.status==='missing'?'#ff8060':'#ffc040','right');
+    if (!tight) T((s.custom?'Your folder: ':'Drop-in: ')+fitStart(s.folder,370,`10px ${UF}`),158,y+33,`10px ${UF}`,s.custom?'#ffc040':'#c8ccd8');
+  });
+  const s=S[srcSel];
+  if (s){ const hy=96+S.length*RH+(tight?2:0); T('HOW TO GET IT · '+s.name.toUpperCase(),140,hy+14,`italic bold 11px ${UF}`,'#f0b040');
+    if (tight){ T((s.custom?'Your folder: ':'Drop-in: ')+fitStart(s.folder,400,`10px ${UF}`),140,hy+28,`10px ${UF}`,s.custom?'#ffc040':'#c8ccd8'); wrapT(s.how,140,hy+42,410,12,`11px ${UF}`,'#e0e2ea',3); }
+    else wrapT(s.how,140,hy+30,410,13,`11px ${UF}`,'#e0e2ea',3); }
+  if (srcMsg) T(fit(srcMsg,410,`bold 11px ${UF}`),140,398,`bold 11px ${UF}`,'#ffc040');
+}
+function setView(v){ view=v; srcOpen=false; if (pickOpen) closePick(); focusT=now; shownPage=-1; if (v==='data') loadData();
+  const b=document.getElementById('dv'); if (b) b.textContent=v==='data'?'Back to editing':'Your data'; }
+function dataKey(e,k){
+  const cards=pageCards();
+  if (pickOpen) return pickKey(k);
+  if (k==='c'){ openPick(); return true; }
+  if (srcOpen){
+    const n=DATA?.sources.length||0, s=DATA?.sources[srcSel];
+    if (k==='arrowup') srcSel=(srcSel+n-1)%Math.max(1,n); else if (k==='arrowdown') srcSel=(srcSel+1)%Math.max(1,n);
+    else if (k==='enter' && s) chooseFolder(s.id); else if (k==='r' && s) useDropIn(s.id);
+    else if (k==='f'){ srcMsg='Rescanning…'; loadData(true).then(()=>srcMsg='Rescanned.'); }
+    else if (k==='escape'||k==='s'||k==='backspace') srcOpen=false; else return false;
+    return true;
+  }
+  const n=cards.length, col=focusI<ROWS?0:1, row=focusI%ROWS;
+  const go=i=>{ if (i>=0 && i<n && i!==focusI){ focusI=i; focusT=now; } };
+  if (k==='arrowup') go(focusI-1); else if (k==='arrowdown') go(focusI+1);
+  else if (k==='arrowleft'||k==='arrowright'){ const j=(col?0:1)*ROWS+row; go(j<n?j:Math.min(n-1,(col?0:1)*ROWS)); }
+  else if ((k==='e'||k===']') && pages()>1){ page=(page+1)%pages(); focusI=0; focusT=now; }
+  else if ((k==='q'||k==='[') && pages()>1){ page=(page+pages()-1)%pages(); focusI=0; focusT=now; }
+  else if ((k==='y'||k==='n') && cards[focusI]){ verdict.set(cardKey(cards[focusI]),k==='y'); if (focusI<n-1) go(focusI+1); else if (pages()>1 && page<pages()-1){ page++; focusI=0; focusT=now; } }
+  else if (k==='s'){ srcOpen=true; srcMsg=''; if (!DATA) loadData(); }
+  else if (k==='f') loadData(true);
+  else if (k==='tab'||k==='escape') setView('edit');
+  else return false;
+  return true;
+}
+// plain buttons under the screen, for people who'd rather click
+function renderSourceButtons(){
+  const box=document.getElementById('srcbtns'); if (!box) return; box.innerHTML='';
+  for (const s of DATA?.sources||[]){ const b=document.createElement('button'); b.className='up'; b.textContent=`Choose ${s.name} folder…`; b.onclick=()=>{ setView('data'); srcOpen=true; chooseFolder(s.id); }; box.appendChild(b); }
+}
+
+// ================= boot screen: a late-90s desktop while your exports are read =================
+// Startup: start-up text, a cloudy splash, then a desktop with a "Reading your data" window. A rescan (F) shows just
+// the desktop part. Progress is real: the server reports how many apps are done and which are still being read.
+let BOOT={t0:null,startup:true,doneT:null,hide:false}, PROG=null, bootPF=0;
+const bootActive=()=>!!BOOT && !BOOT.hide && (BOOT.doneT===null || now<BOOT.doneT+.9);
+function bootStart(startup){ BOOT={t0:now,startup,doneT:null,hide:false}; bootPF=0; }
+function bootDone(){ if (BOOT && BOOT.doneT===null) BOOT.doneT=Math.max(now,(BOOT.t0??now)+(BOOT.startup?3.4:1.3)); }
+function bev(x,y,w,h,inset,fill='#c0c0c0'){
+  ctx.fillStyle=fill; ctx.fillRect(x,y,w,h);
+  const [a,b,c,d]=inset?['#808080','#ffffff','#404040','#dfdfdf']:['#ffffff','#404040','#dfdfdf','#808080'];
+  ctx.fillStyle=a; ctx.fillRect(x,y,w,1); ctx.fillRect(x,y,1,h); ctx.fillStyle=b; ctx.fillRect(x,y+h-1,w,1); ctx.fillRect(x+w-1,y,1,h);
+  ctx.fillStyle=c; ctx.fillRect(x+1,y+1,w-2,1); ctx.fillRect(x+1,y+1,1,h-2); ctx.fillStyle=d; ctx.fillRect(x+1,y+h-2,w-2,1); ctx.fillRect(x+w-2,y+1,1,h-2);
+}
+function folderIcon(x,y,s=1){ ctx.fillStyle='#c8a020'; ctx.fillRect(x,y+3*s,28*s,20*s); ctx.fillRect(x,y,11*s,4*s); ctx.fillStyle='#f8e070'; ctx.fillRect(x+1*s,y+6*s,26*s,16*s);
+  ctx.fillStyle='#806010'; ctx.fillRect(x,y+23*s,28*s,1); }
+function pageIcon(x,y){ ctx.fillStyle='#fff'; ctx.fillRect(x,y,14,18); ctx.fillStyle='#000'; ctx.fillRect(x,y,14,1); ctx.fillRect(x,y+17,14,1); ctx.fillRect(x,y,1,18); ctx.fillRect(x+13,y,1,18);
+  ctx.fillStyle='#808080'; for (let i=0;i<4;i++) ctx.fillRect(x+3,y+4+i*3,8,1); }
+function drawBoot(t){
+  if (BOOT.t0===null) BOOT.t0=t;
+  const e=t-BOOT.t0+(BOOT.startup?0:2.3), mono='14px "Courier New",monospace', sys=`11px Tahoma,Verdana,${UF}`, sysB=`bold 11px Tahoma,Verdana,${UF}`;
+  ctx.save(); ctx.globalAlpha=BOOT.doneT!==null && t>BOOT.doneT ? Math.max(0,1-(t-BOOT.doneT-.5)/.4) : 1;
+  if (e<1.1){                                                    // 1. start-up text
+    ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+    const n=Math.floor(e/.13), mem=Math.min(65536,Math.floor(e/.6*65536));
+    const L=['Avatar BIOS v4.51  local build','','Main processor : this computer',`Memory test    : ${mem}K OK`,'Network        : OFF (nothing leaves this PC)',
+             `Data exports   : ${DATA?DATA.sources.length:12} apps found`,'','Starting up...'];
+    L.slice(0,n).forEach((s,i)=>T(s,24,40+i*20,mono,'#c8c8c8','left',null));
+    if (Math.floor(t*3)%2) ctx.fillStyle='#c8c8c8', ctx.fillRect(24,40+Math.min(n,L.length)*20-12,9,3);
+  } else if (e<2.3){                                             // 2. splash: sky, clouds, title, sliding bar
+    const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0c4aa8'); g.addColorStop(1,'#7cc0f4'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    const r=seeded(7); for (let i=0;i<14;i++){ const x=r()*W, y=40+r()*380, s=20+r()*40; ctx.fillStyle='rgba(255,255,255,.45)';
+      for (let k=0;k<5;k++){ ctx.beginPath(); ctx.ellipse(x+(k-2)*s*.45,y+Math.sin(k*1.7)*s*.12,s*.5,s*.22,0,0,TAU); ctx.fill(); } }
+    T('Who Knows You',320,214,`italic 900 46px ${HF}`,'#fff','center','rgba(0,0,40,.6)');
+    T('98',468,184,`italic 900 24px ${HF}`,'#ffb020','left','rgba(0,0,40,.6)');
+    T('Personal Data Edition',320,244,`italic bold 15px ${UF}`,'#e8f0ff','center','rgba(0,0,40,.5)');
+    const bar=ctx.createLinearGradient(0,0,W,0); ['#001a80','#2080ff','#00c0ff','#80ffff','#2080ff','#001a80'].forEach((c,i,a)=>bar.addColorStop(i/(a.length-1),c));
+    ctx.save(); ctx.translate((t*420)%W,0); ctx.fillStyle=bar; ctx.fillRect(-W,H-14,W*2,10); ctx.restore();
+  } else {                                                       // 3. desktop with the progress window
+    ctx.fillStyle='#008080'; ctx.fillRect(0,0,W,H);
+    [['My Data',(x,y)=>folderIcon(x+2,y+4)],['Exports',(x,y)=>folderIcon(x+2,y+4)],['Avatar',(x,y)=>{ ctx.fillStyle='#e0b080'; ctx.fillRect(x+9,y+2,14,14); ctx.fillStyle='#202840'; ctx.fillRect(x+6,y+17,20,13); }],
+     ['Read Me',(x,y)=>pageIcon(x+9,y+5)]].forEach(([l,draw],i)=>{ const x=22, y=18+i*66; draw(x,y); T(l,x+16,y+46,sys,'#fff','center','rgba(0,0,0,.0)'); });
+    // taskbar
+    bev(0,H-28,W,28,false); bev(3,H-25,62,22,false); ctx.fillStyle='#000080'; ctx.fillRect(9,H-20,12,12); T('Menu',26,H-10,sysB,'#000','left',null);
+    bev(74,H-25,150,22,true,'#d8d8d8'); T('Reading your data',82,H-10,sys,'#000','left',null);
+    const d=new Date(); bev(W-74,H-25,70,22,true); T(d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}),W-39,H-10,sys,'#000','center',null);
+    // the window
+    const x=150, y=112, w=340, h=228, done=BOOT.doneT!==null && t>=BOOT.doneT;
+    bev(x,y,w,h,false); const tb=ctx.createLinearGradient(x,0,x+w,0); tb.addColorStop(0,'#000080'); tb.addColorStop(1,'#1084d0');
+    ctx.fillStyle=tb; ctx.fillRect(x+3,y+3,w-6,18); T(done?'Finished':'Reading your data',x+8,y+16,sysB,'#fff','left',null);
+    bev(x+w-21,y+5,16,14,false); T('×',x+w-13,y+16,sysB,'#000','center',null);
+    // paper flying from the exports folder to the avatar folder
+    folderIcon(x+30,y+38,1.2); folderIcon(x+w-70,y+38,1.2);
+    if (!done){ const p=(t*1.1)%1, px=x+60+p*(w-150), py=y+44-Math.sin(p*Math.PI)*22; pageIcon(px,py); }
+    const P=PROG, total=P?.total||DATA?.sources.length||12, nDone=done?total:(P?.done||0);
+    const target=done?1:Math.min(.97,(nDone+.35*(P?.reading?.length?1:0))/total); bootPF+=(target-bootPF)*.12;
+    const cur=done?`Done. ${DATA?DATA.cards.length:0} insights found.`:P?.reading?.length?`Reading ${P.reading[0]}...`:'Unpacking your exports...';
+    T(cur,x+16,y+92,sys,'#000','left',null);
+    T(done?`${(DATA?.records||0).toLocaleString('en-US')} records read from ${DATA?.sources.filter(s=>s.status==='ready').length||0} apps`
+          :`App ${Math.min(total,nDone+1)} of ${total}  ·  ${(P?.records||0).toLocaleString('en-US')} records so far`,x+16,y+108,sys,'#404040','left',null);
+    bev(x+16,y+118,w-32,20,true,'#fff');
+    const cw=9, cells=Math.floor((w-38)*bootPF/(cw+2)); ctx.fillStyle='#000080'; for (let i=0;i<cells;i++) ctx.fillRect(x+19+i*(cw+2),y+121,cw,14);
+    // which apps are done
+    const names=(DATA?.sources||[]).map(s=>s.name), fin=new Set(P?.finished||[]);
+    (names.length?names:[]).forEach((nm,i)=>{ const ok=done||fin.has(nm); T((ok?'✓ ':'· ')+nm,x+16+(i%4)*78,y+156+Math.floor(i/4)*13,`10px Tahoma,Verdana,${UF}`,ok?'#006000':'#808080','left',null); });
+    if (done){ bev(x+w/2-38,y+h-30,76,22,false); T('OK',x+w/2,y+h-15,sysB,'#000','center',null); }
+    else if (e>5) T('Esc: keep reading in the background',x+w-12,y+h-10,`10px Tahoma,Verdana,${UF}`,'#404040','right',null);
+  }
+  ctx.restore();
+}
+
+// ================= loop =================
+let last=performance.now();
+function frame(ms){
+  const dt=Math.min(.05,(ms-last)/1000); last=ms; now=ms/1000;
+
+  // zoom to the face while a face category is open or highlighted
+  const goal=view==='data' ? -1 : level!==null ? (CATS[level].zoom||0) : (CATS[sel].zoom||0);
+  zoom+=(goal-zoom)*Math.min(1,dt*5); if (Math.abs(goal-zoom)<.002) zoom=goal;
+
+  if (held.has('a')) ang+=dt*2.4; else if (held.has('d')) ang-=dt*2.4;
+  else if (view==='data'){ const tgt=Math.round(ang/TAU)*TAU+0.5*Math.sin(now*0.45); ang+=(tgt-ang)*Math.min(1,dt*2); }
+  else if (goal===1){ const tgt=Math.round(ang/TAU)*TAU+0.35*Math.sin(now*0.6); ang+=(tgt-ang)*Math.min(1,dt*3); }
+  else ang+=dt*0.5;
+
+  if (faceDirty){ refreshPhotoFace(); faceDirty=false; }
+
+  // blink
+  if (now>nextBlink){ blinkEnd=now+0.13; nextBlink=now+2.5+Math.random()*3; }
+  TEX.face = now<blinkEnd ? FACE_SHUT : FACE_OPEN;
+
+  const cam=mainCam();
+  const S=SCENES[sceneName];
+  if (!roomCache || cachedZoom!==zoom){ clear(main,S.bg); draw(main,cam,room,0,S.light,S.tint); roomCache={c:new Uint8ClampedArray(main.img.data),z:new Float32Array(main.z)}; cachedZoom=zoom; }
+  else { main.img.data.set(roomCache.c); main.z.set(roomCache.z); }
+  draw(main,cam,avatar,ang,avatarLight,S.tint);
+  lx.putImageData(main.img,0,0);
+  clear(port,[36,42,58]); draw(port,PCAM,avatar,Math.sin(now*0.7)*0.35,avatarLight,[1,1,1]); pox.putImageData(port.img,0,0);
+  ctx.imageSmoothingEnabled=false; ctx.drawImage(lo,0,0,W,H);
+  drawUI(now);
+  if (bootActive()) drawBoot(now);
+  if (filt) ps1Filter();
+  requestAnimationFrame(frame);
+}
+
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(), list=rows(), o=list[sel]; let used=true;
+  // boot screen: Esc (or Enter once it's finished) puts it away; reading carries on either way
+  if (bootActive()){ if (k==='escape'||(k==='enter'&&BOOT.doneT!==null)) BOOT.hide=true; e.preventDefault(); return; }
+  if (view==='data' && !aligning){ if (dataKey(e,k)) e.preventDefault(); else if (k==='a'||k==='d') held.add(k); else if (k==='p') filt=!filt; return; }
+  if (k==='tab' && !aligning){ setView('data'); return e.preventDefault(); }
+  if (aligning){
+    const step=e.shiftKey?8:2;
+    if (k==='arrowleft') PHOTO.cx-=step; else if (k==='arrowright') PHOTO.cx+=step;
+    else if (k==='arrowup') PHOTO.cy-=step; else if (k==='arrowdown') PHOTO.cy+=step;
+    else if (k==='q') PHOTO.rot-=.03; else if (k==='e') PHOTO.rot+=.03;
+    else if (k==='+'||k==='=') PHOTO.s*=1.05; else if (k==='-') PHOTO.s/=1.05;
+    else if (k==='h'){ showHair=!showHair; return e.preventDefault(); }
+    else if (k==='enter'){ endAlign(true); return e.preventDefault(); }
+    else if (k==='escape'){ endAlign(false); return e.preventDefault(); }
+    else return;
+    faceDirty=true; return e.preventDefault();
+  }
+  if (k==='arrowup') sel=(sel+list.length-1)%list.length;
+  else if (k==='arrowdown') sel=(sel+1)%list.length;
+  else if ((k==='arrowleft'||k==='arrowright') && o.k==='FACE' && !PHOTO) openPicker();
+  else if (k==='enter' && o.action==='upload') openPicker();
+  else if (k==='enter' && o.action==='align') startAlign();
+  else if ((k==='arrowleft'||k==='arrowright') && o.v){ o.i=(o.i+(k==='arrowleft'?o.v.length-1:1))%o.v.length; rebuild(); }
+  else if ((k==='enter'||k==='arrowright') && o.items){ level=sel; sel=0; }
+  else if (k==='enter' && o.k==='DONE') setView('data');
+  else if ((k==='enter' && o.k==='BACK') || ((k==='escape'||k==='backspace') && level!==null)){ sel=level; level=null; }
+  else if (k==='p') filt=!filt;
+  else if (k==='a'||k==='d') held.add(k);
+  else used=false;
+  if (used) e.preventDefault();
+});
+addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+cv.addEventListener('click',e=>{ cv.focus(); if (view!=='data'||srcOpen||pickOpen) return; const [x,y]=toCanvas(e);
+  pageCards().forEach((c,i)=>{ const P=cardPose(i,now), hw=P.w*P.s/2, hh=P.h*P.s/2; if (Math.abs(x-P.cx)<=hw&&Math.abs(y-P.cy)<=hh&&i!==focusI){ focusI=i; focusT=now; } }); });
+
+rebuild(); cv.focus(); loadData();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

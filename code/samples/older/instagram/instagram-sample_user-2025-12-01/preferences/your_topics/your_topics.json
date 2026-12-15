@@ -1,0 +1,53 @@
+{
+  "topics_your_topics": [
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Skateboarding"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Vintage fashion"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Cats"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "CafÃ© culture"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Indie music"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Home loans"
+        }
+      }
+    },
+    {
+      "string_map_data": {
+        "Name": {
+          "value": "Trail running"
+        }
+      }
+    }
+  ]
+}
